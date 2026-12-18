@@ -1,0 +1,2303 @@
+diff --git a/app/api/auth/[...all]/route.ts b/app/api/auth/[...all]/route.ts
+index 0d101dd..1b41f0a 100644
+--- a/app/api/auth/[...all]/route.ts
++++ b/app/api/auth/[...all]/route.ts
+@@ -5,12 +5,9 @@ export const runtime = "nodejs";
+ export const dynamic = "force-dynamic";
+ 
+ async function handle(request: Request) {
+-  if (request.method !== "POST" || new URL(request.url).pathname !== "/api/auth/sign-out") {
+-    return privateJson({ message: "이메일 인증이 종료됐어요." }, 410);
+-  }
+   try {
+     const { auth, config } = getRuntime();
+-    if (!isSameOrigin(request, config.baseURL)) {
++    if (request.method !== "GET" && !isSameOrigin(request, config.baseURL)) {
+       return privateJson({ message: "허용되지 않은 요청이에요." }, 403);
+     }
+     if (Number(request.headers.get("content-length") ?? "0") > 8192) {
+diff --git a/app/api/cron/daily-quests/route.ts b/app/api/cron/daily-quests/route.ts
+index fd5719c..daaeabd 100644
+--- a/app/api/cron/daily-quests/route.ts
++++ b/app/api/cron/daily-quests/route.ts
+@@ -1,5 +1,30 @@
++import { getRuntime } from "@/lib/server";
+ import { privateJson } from "@/lib/http";
++import { getDailyQuestRuntime } from "@/lib/daily-quest-runtime";
++import { createDailyQuestMailer } from "@/lib/daily-quest-mailer";
++import { dailyQuestCronRequest, dispatchDailyQuests } from "@/lib/daily-quest-scheduler";
+ 
+-export function GET() {
+-  return privateJson({ error: "일일 미션 알림이 종료됐어요." }, 410);
++export const runtime = "nodejs";
++export const dynamic = "force-dynamic";
++export const maxDuration = 180;
++
++export async function GET(request: Request) {
++  const mode = dailyQuestCronRequest(request, process.env.CRON_SECRET);
++  if (!mode) return privateJson({ error: "Unauthorized" }, 401);
++  try {
++    const runtime = getRuntime();
++    const send = createDailyQuestMailer(runtime.config.mail, runtime.config.baseURL);
++    if (mode === "health") {
++      // Read-only health never prepares a day, allocates a mission or sends mail.
++      await runtime.pool.query("SELECT 1");
++      return privateJson({ ok: true, scheduler: "ready" });
++    }
++    const { store } = getDailyQuestRuntime();
++    const result = await dispatchDailyQuests(store, send);
++    // Generic aggregate counts only; secret release time, assignments, recipient
++    // addresses and notification IDs never appear in route responses or logs.
++    return privateJson({ ok: true, ...result });
++  } catch {
++    return privateJson({ error: "Daily quest scheduler unavailable" }, 503);
++  }
+ }
+diff --git a/app/api/join/route.ts b/app/api/join/route.ts
+index 9af28e7..a651e87 100644
+--- a/app/api/join/route.ts
++++ b/app/api/join/route.ts
+@@ -1,5 +1,19 @@
+-import { privateJson } from "@/lib/http";
++import { getRuntime } from "@/lib/server";
++import { isSameOrigin, privateJson } from "@/lib/http";
+ 
+-export function POST() {
+-  return privateJson({ error: "참여 신청이 마감됐어요." }, 410);
++export const runtime = "nodejs";
++
++export async function POST(request: Request) {
++  try {
++    const { auth, game, config } = getRuntime();
++    if (!isSameOrigin(request, config.baseURL)) return privateJson({ error: "허용되지 않은 요청이에요." }, 403);
++    const session = await auth.api.getSession({ headers: request.headers });
++    const email = session?.user.emailVerified ? session.user.email.toLowerCase() : "";
++    if (!config.participants.some(p => p.email === email)) return privateJson({ error: "먼저 본인 메일로 인증해 주세요." }, 401);
++    await game.join(email);
++    // Do not return the draw from this mutation, even to the final participant.
++    return privateJson({ success: true });
++  } catch {
++    return privateJson({ error: "참여를 완료하지 못했어요. 잠시 뒤 다시 시도해 주세요." }, 503);
++  }
+ }
+diff --git a/app/api/outing/invite/route.ts b/app/api/outing/invite/route.ts
+deleted file mode 100644
+index 53dd23d..0000000
+--- a/app/api/outing/invite/route.ts
++++ /dev/null
+@@ -1,25 +0,0 @@
+-import { NextRequest, NextResponse } from "next/server";
+-import { privateJson } from "@/lib/http";
+-import { readJsonObject, JsonBodyError } from "@/lib/json-body";
+-import { acceptsInvitation, issuePass, passAge, passName } from "@/lib/outing-pass";
+-import { getRuntime } from "@/lib/server";
+-
+-export const runtime = "nodejs";
+-export async function POST(request: NextRequest) {
+-  try {
+-    const origin = request.headers.get("origin");
+-    const { config } = getRuntime();
+-    const local = process.env.NODE_ENV === "development" &&
+-      (origin === request.nextUrl.origin || origin === "http://127.0.0.1:" + request.nextUrl.port);
+-    if (!local && origin !== config.baseURL) return privateJson({ error: "링크를 다시 열어 주세요." }, 403);
+-    const { key } = await readJsonObject(request, ["key"], ["key"], 160);
+-    if (!acceptsInvitation(key)) return privateJson({ error: "유효한 초대 링크가 아니에요." }, 403);
+-    const response = NextResponse.json({ ok: true }, { headers: { "Cache-Control": "private, no-store", Vary: "Cookie" } });
+-    response.cookies.set(passName, issuePass(config.secret), {
+-      httpOnly: true, secure: !local, sameSite: "lax", path: "/", maxAge: passAge,
+-    });
+-    return response;
+-  } catch (error) {
+-    return privateJson({ error: "초대장을 열지 못했어요." }, error instanceof JsonBodyError ? error.status : 503);
+-  }
+-}
+diff --git a/app/api/outing/photos/[id]/route.ts b/app/api/outing/photos/[id]/route.ts
+deleted file mode 100644
+index 796367d..0000000
+--- a/app/api/outing/photos/[id]/route.ts
++++ /dev/null
+@@ -1,21 +0,0 @@
+-import type { NextRequest } from "next/server";
+-import { privateJson } from "@/lib/http";
+-import { hasPass, passName } from "@/lib/outing-pass";
+-import { readOutingPhoto } from "@/lib/outing-store";
+-import { readMemoryPhoto } from "@/lib/memory-media";
+-import { getRuntime } from "@/lib/server";
+-
+-export const runtime = "nodejs";
+-export const dynamic = "force-dynamic";
+-const missing = () => privateJson({ error: "사진을 찾을 수 없어요." }, 404);
+-export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
+-  try {
+-    const cookie = request.cookies.get(passName)?.value;
+-    if (!cookie) return missing();
+-    const { pool, config } = getRuntime();
+-    if (!hasPass(cookie, config.secret)) return missing();
+-    const photo = await readOutingPhoto(pool, (await context.params).id);
+-    if (!photo) return missing();
+-    return await readMemoryPhoto(photo) ?? missing();
+-  } catch { return privateJson({ error: "사진을 불러오지 못했어요." }, 503); }
+-}
+diff --git a/app/api/outing/route.ts b/app/api/outing/route.ts
+deleted file mode 100644
+index 89f7542..0000000
+--- a/app/api/outing/route.ts
++++ /dev/null
+@@ -1,31 +0,0 @@
+-import type { NextRequest } from "next/server";
+-import { privateJson } from "@/lib/http";
+-import { hasPass, passName } from "@/lib/outing-pass";
+-import { readOuting } from "@/lib/outing-store";
+-import { getRuntime } from "@/lib/server";
+-import { REVEAL_AT } from "@/lib/shared";
+-import arrival from "@/lib/arrival-map.json";
+-import type { Stay } from "@/lib/outing-types";
+-
+-export const runtime = "nodejs";
+-export const dynamic = "force-dynamic";
+-
+-const stay: Stay = {
+-  ...arrival, address: "예시 숙소", unit: "예시 객실",
+-  naver: "https://map.naver.com/", google: "https://maps.google.com/",
+-};
+-export async function GET(request: NextRequest) {
+-  const clock = { serverNow: new Date().toISOString(), revealAt: REVEAL_AT };
+-  const cookie = request.cookies.get(passName)?.value;
+-  if (!cookie) return privateJson(clock);
+-  try {
+-    const { pool, config } = getRuntime();
+-    if (!hasPass(cookie, config.secret)) return privateJson(clock);
+-    try {
+-      return privateJson({ ...await readOuting(pool), stay });
+-    } catch {
+-      // A temporarily unavailable archive must never strand the group without directions.
+-      return privateJson({ ...clock, stay, unavailable: true });
+-    }
+-  } catch { return privateJson({ error: "잠시 뒤 다시 시도해 주세요." }, 503); }
+-}
+diff --git a/app/api/state/route.ts b/app/api/state/route.ts
+index eb60c95..97b0576 100644
+--- a/app/api/state/route.ts
++++ b/app/api/state/route.ts
+@@ -14,7 +14,7 @@ export async function GET(request: Request) {
+   } catch (error) {
+     if (error instanceof ConfigurationError) {
+       const state: PublicState = {
+-        configured: false, authMode: "link", serverNow, revealAt: REVEAL_AT,
++        configured: false, authMode: "email", serverNow, revealAt: REVEAL_AT,
+         phase: "waiting", participants: NAMES.map(name => ({ name, status: "empty" })), viewer: null,
+       };
+       return privateJson(state);
+diff --git a/app/daily-quest-card.tsx b/app/daily-quest-card.tsx
+index 1462318..6cf18f9 100644
+--- a/app/daily-quest-card.tsx
++++ b/app/daily-quest-card.tsx
+@@ -24,7 +24,7 @@ function waitingCopy(status: DailyQuestStatus | null): { title: string; descript
+   if (!status) return { title: "오늘의 우편함을 확인하고 있어요.", description: "잠시만 기다려 주세요." };
+   switch (status.status) {
+     case "not-started": return { title: `${dayLabel(status.firstDay)}, 첫 미션이 찾아와요.`, description: "평일 오전 7시부터 9시 사이, 비밀 미션이 한 통씩 도착해요." };
+-    case "waiting": return { title: "오늘의 미션을 배달하고 있어요.", description: "오전 7시부터 9시 사이에 도착해요. 이곳에서 확인해 주세요." };
++    case "waiting": return { title: "오늘의 미션을 배달하고 있어요.", description: "오전 7시부터 9시 사이에 도착해요. 도착하면 메일로 알려드릴게요." };
+     case "weekend": return { title: "주말에는 우편함도 잠시 쉬어요.", description: "다음 평일 아침, 새로운 다정함으로 만나요." };
+     case "ended": return { title: "우리의 일일 미션을 모두 마쳤어요.", description: "그동안 쌓인 다정한 순간을 앨범에서 함께 펼쳐 보세요." };
+     case "awaiting-draw": return { title: "여섯 명의 초대장을 기다리고 있어요.", description: "마니또 상대가 정해지면 나만의 일일 미션을 받을 수 있어요." };
+diff --git a/app/day-trip.tsx b/app/day-trip.tsx
+deleted file mode 100644
+index aa7b9b5..0000000
+--- a/app/day-trip.tsx
++++ /dev/null
+@@ -1,213 +0,0 @@
+-"use client";
+-
+-import { memo, useState, useEffect, useRef, useCallback, type ReactNode } from "react";
+-import dynamic from "next/dynamic";
+-import { REVEAL_AT, type PublicState } from "@/lib/shared";
+-import type { Stay, Trip, TripMap } from "@/lib/outing-types";
+-import { plan, teams, teamKeys, venues, directions, currentStop, mapLink, accommodation } from "@/lib/trip-plan";
+-import { External, Icon, type IconName } from "./trip-icons";
+-import { TripAlbum } from "./trip-album";
+-import { TripAtlas } from "./trip-map";
+-
+-const Personal = dynamic(() => import("./trip-personal").then(m => m.PersonalSection), { ssr:false });
+-const MemoAtlas = memo(TripAtlas);
+-const MemoPersonal = memo(Personal);
+-const icons: IconName[] = ["eat", "train", "camera", "walk", "key", "pin", "mail", "dice", "eat", "search"];
+-const tags = ["식당 미정", "출발 권장", "40분", "", "약 70분", "예상", "공개", "예상", "예정", "두 작품 중 하나"];
+-const two = (n: number) => String(n).padStart(2,"0");
+-
+-function limited(signal: AbortSignal) {
+-  return typeof AbortSignal.any === "function" && typeof AbortSignal.timeout === "function"
+-    ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : signal;
+-}
+-function useInvitation(initialTime: number) {
+-  const [trip, setTrip] = useState<Trip | null>(null);
+-  const [problem, setProblem] = useState("");
+-  const [clock, setClock] = useState(initialTime);
+-  const [retry, setRetry] = useState(0);
+-  const sync = useRef({ now: initialTime, at: 0 });
+-  const refresh = useCallback(() => setRetry(i => i+1), []);
+-  useEffect(() => {
+-    const controller = new AbortController();
+-    let busy = false;
+-    let timeout: number;
+-    let invited = false;
+-    const { signal } = controller;
+-    const initialInvite = new URLSearchParams(location.hash.slice(1)).get("invite");
+-    let pendingKey = initialInvite;
+-    const corrected = () => sync.current.now + performance.now() - sync.current.at;
+-    const tick = () => {
+-      if (document.hidden) return;
+-      const now = corrected();
+-      setClock(last => last < Date.parse(REVEAL_AT) || Math.floor(now / 60000) !== Math.floor(last / 60000) ? now : last);
+-    };
+-    const schedule = (ms: number) => { window.clearTimeout(timeout); timeout = window.setTimeout(load, ms); };
+-    async function load() {
+-      if (busy || signal.aborted || document.hidden) return;
+-      busy = true;
+-      try {
+-        const fragment = new URLSearchParams(location.hash.slice(1));
+-        if (fragment.has("invite")) pendingKey = fragment.get("invite");
+-        if (pendingKey !== null) {
+-          const invite = await fetch("/api/outing/invite", {
+-            method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ key:pendingKey }), signal: limited(signal),
+-          });
+-          if (!invite.ok) {
+-            if (invite.status === 403) { setProblem("초대 링크가 맞지 않아요. 단톡방에서 전체 링크를 다시 열어 주세요."); return; }
+-            throw new Error();
+-          }
+-          pendingKey = null;
+-          invited = true;
+-        }
+-        const response = await fetch("/api/outing", { cache:"no-store", signal: limited(signal) });
+-        if (!response.ok) throw new Error();
+-        const data: Trip = await response.json();
+-        if (signal.aborted) return;
+-        if (invited && !data.stay) { setProblem("초대장을 열려면 이 사이트의 쿠키를 허용하고 단톡방 링크를 다시 열어 주세요."); return; }
+-        if (data.stay && location.hash.startsWith("#invite=")) history.replaceState(history.state, "", location.pathname);
+-        invited = false;
+-        sync.current = { now: Date.parse(data.serverNow), at: performance.now() };
+-        setClock(sync.current.now); setTrip(data); setProblem("");
+-        const left = Date.parse(data.revealAt) - sync.current.now;
+-        if (data.unavailable) schedule(10000);
+-        else if (left > 0) schedule(Math.min(left + 120, 15 * 60_000));
+-        else if (data.stay && !data.pairings) schedule(5000);
+-      } catch {
+-        if (!signal.aborted) { setProblem("연결이 잠시 끊겼어요. 다시 확인하고 있어요."); schedule(8000); }
+-      } finally { busy = false; }
+-    }
+-    const visible = () => { if (!document.hidden) void load(); };
+-    const onInvite = () => { if (location.hash.startsWith("#invite=")) refresh(); };
+-    sync.current.at = performance.now();
+-    void load();
+-    const timer = window.setInterval(tick, 1000);
+-    document.addEventListener("visibilitychange",visible); window.addEventListener("pageshow",visible); window.addEventListener("online",visible);
+-    window.addEventListener("hashchange",onInvite);
+-    return () => {
+-      controller.abort(); window.clearInterval(timer); window.clearTimeout(timeout);
+-      document.removeEventListener("visibilitychange",visible); window.removeEventListener("pageshow",visible); window.removeEventListener("online",visible);
+-      window.removeEventListener("hashchange",onInvite);
+-    };
+-  }, [retry, refresh]);
+-  const secs = Math.max(0,Math.ceil((Date.parse(trip?.revealAt ?? REVEAL_AT)-clock)/1000));
+-  const countdown = secs > 0 ? [Math.floor(secs/3600),Math.floor(secs/60)%60,secs%60].map(two).join(":") : trip?.stay ? "공개 확인 중" : "공개 시간 도착";
+-  return { trip, problem, countdown, refresh, clock };
+-}
+-
+-function StayInfo({ stay }: { stay?: Stay }) {
+-  const [status,setStatus] = useState("");
+-  if (!stay) return <p className="trip-hint"><Icon name="lock" size={16}/>숙소 주소와 호수는 단톡방 링크로 확인해 주세요.</p>;
+-  return <div className="stay-info">
+-    <strong>{stay.address} · {stay.unit}</strong>
+-    <p>출입 비밀번호는 체크인 시각인 오후 4시 이후에 호스트가 알려줘요.</p>
+-    <div className="trip-links">
+-      <External href={stay.naver}>네이버 지도</External><External href={stay.google}>Google 지도</External>
+-      <button className="trip-link" onClick={async () => {
+-        try { await navigator.clipboard.writeText(stay.address + " " + stay.unit); setStatus("복사했어요"); }
+-        catch { setStatus("주소를 길게 눌러 복사해 주세요."); }
+-      }}><Icon name="copy" size={14}/>{status || "주소 복사"}</button>
+-    </div>
+-  </div>;
+-}
+-
+-const Schedule = memo(function Schedule({ active, stay, showMap, opened }: { active: number; stay?: Stay; showMap: (mode: TripMap) => void; opened: boolean }) {
+-  const route = (mode:TripMap, label = "지도 보기") => <button className="trip-link" onClick={() => showMap(mode)}><Icon name="map" size={15}/>{label}</button>;
+-  const schedule = [
+-    <><p>집합 장소에서 만나 가까운 곳에서 먹어요. 12시까지 사옥으로 돌아와요.</p><div className="trip-links"><External href={mapLink(venues.office)}>사옥 위치</External></div></>,
+-    <><p>출발역 3번 출구까지 걸어서 약 12분. 중앙역 방향 전철 일반열차를 타요.</p>
+-      <div className="rail-times"><span><b>12:22</b>출발역</span><i><Icon name="train" size={17}/></i><span><b>12:34</b>중앙역</span></div>
+-      <p>3번 출구에서 사진관까지 도보 약 2분. <strong>12:50 도착</strong>이 목표예요.</p>
+-      <div className="trip-links">{route("metro","이동 경로")}<External href={directions(venues.office, venues.studio, "traffic")}>대중교통 길찾기</External></div></>,
+-    <><p><strong>{venues.studio.label}</strong><br/>{venues.studio.address}</p>
+-      <div className="shoot-times"><span>13:00–13:20 촬영</span><span>13:20–13:40 셀렉</span></div>
+-      <div className="trip-links"><External href={mapLink(venues.studio)}>사진관 위치</External></div></>,
+-    <><p>시작 10분 전인 <strong>14:10까지</strong> 각 매장에 도착해요. 시작 전에 소지품을 정리해요.</p>
+-      <div className="trip-links">{route("all","두 팀 경로 보기")}</div></>,
+-    <div className="team-blocks">{teamKeys.map(key => { const t=teams[key], v=venues[key]; return <div className={"team-block " + key} key={key}>
+-      <div><b style={{background:t.color}}>{t.letter}</b><strong>{t.name}</strong><span>{t.members}</span></div>
+-      <p>{v.label} · {v.address}</p>
+-      <div className="trip-links">{route(key, t.letter + "팀 지도")}<External href={directions(venues.studio,v)}>도보 약 {t.walk} · {t.distance}</External></div></div>;})}</div>,
+-    <><p>방탈출을 마치면 숙소에서 다시 만나요. 체크인은 16시부터예요.</p>
+-      {stay && <div className="trip-links">{teamKeys.map(k=><External key={k} href={directions(venues[k],accommodation(stay))}>{teams[k].letter}팀 · {teams[k].back}</External>)}</div>}<StayInfo stay={stay}/></>,
+-    <><p>누가 누구를 몰래 챙겼는지, 그동안 어떤 순간을 남겼는지 다 같이 사진을 넘겨 봐요.</p>
+-      <a className="trip-action" href="#album"><Icon name={opened ? "album":"lock"} size={17}/>{opened ? "배정표와 사진 보기" : "마니또 공개 시간 보기"}<Icon name="arrow" size={16}/></a></>,
+-    <p>마니또 이야기가 끝나면 함께 준비한 보드게임을 꺼내요.</p>,
+-    <p>저녁 7시쯤 다 같이 식사해요. 장소와 메뉴는 함께 정해요.</p>,
+-    <><p>오늘의 마지막 순서예요. 다 함께 추리 게임을 즐겨요.</p>
+-      </>,
+-  ];
+-  return <section id="schedule" className="trip-schedule" aria-labelledby="schedule-title">
+-    <div className="trip-heading"><h2 id="schedule-title"><Icon name="clock" size={24}/>하루 일정</h2><span>12월 16일 수요일</span></div>
+-    <ol>{plan.map(([time,title],i) => <li id={"stop-"+i} className={`trip-stop stop-${i}${i===active ? " now" : ""}`} key={time} aria-current={active===i?"step":undefined}>
+-      <time dateTime={"2026-12-16T"+time+":00+09:00"}>{time}</time><span className="stop-icon"><Icon name={icons[i]} size={18}/></span>
+-      <div className="stop-detail"><div className="stop-title"><h3>{title}</h3>{(active===i || tags[i]) && <small>{active===i ? "지금" : tags[i]}</small>}</div>
+-        {schedule[i]}</div>
+-    </li>)}</ol>
+-  </section>;
+-});
+-
+-export function DayTrip({ art, initialTime }: { art: ReactNode; initialTime: number }) {
+-  const {trip, clock, problem, refresh, countdown} = useInvitation(initialTime);
+-  const active = currentStop(clock);
+-  const [selection, setSelection] = useState<TripMap | null>(null);
+-  const mode = selection ?? (active === 0 || active === 1 ? "metro" : "all");
+-  const map = useCallback((key:TripMap) => {
+-    setSelection(key);
+-    const atlas = document.getElementById("map");
+-    if (atlas && (window.innerWidth <= 900 || atlas.getBoundingClientRect().top > 100 || atlas.getBoundingClientRect().bottom < 150)) {
+-      atlas.scrollIntoView({block:"start"});
+-    }
+-  }, []);
+-  const [personal, setPersonal] = useState<PublicState | null>(null);
+-
+-  useEffect(() => {
+-    const controller = new AbortController();
+-    void fetch("/api/state", { cache:"no-store", signal:controller.signal }).then(async r => {
+-      const state: PublicState | null = r.ok ? await r.json() : null;
+-      if (!controller.signal.aborted && state?.viewer?.approved) setPersonal(state);
+-    }).catch(()=>{});
+-    return () => controller.abort();
+-  }, []);
+-  const opened = Boolean(trip?.pairings);
+-  const eventDay = active >= 0;
+-  const headline = eventDay ? plan[active] : plan[0];
+-  return <div className="trip">
+-    <header className="trip-header">
+-      <a href="#top" className="trip-brand"><span><Icon name="train" size={23}/></span>우리 밴드<span className="trip-year">WINTER TRIP</span></a>
+-      <a href="/trip.ics" className="add-date" download><Icon name="calendar" size={17}/>일정 저장</a>
+-    </header>
+-    <main id="top">
+-      <section className="trip-hero">
+-        <div className="trip-copy"><div className="trip-kicker"><span/>2026. 12. 16　WED</div>
+-          <h1>우리 밴드 <em>겨울 단합회</em></h1>
+-          <div className="trip-stations"><b>출발지</b><i/><b>중앙역</b><span/>가람 · 나래 · 다온 · 라온 · 마루 · 바다</div>
+-        </div>
+-        <div className="trip-art">{art}</div>
+-      </section>
+-      <div className="trip-strip">
+-        <a href={active===-2?"#schedule":"#stop-"+Math.max(0,active)} className="next-event">
+-          <span className="strip-badge">{active===-2?"일정":eventDay?"지금":"첫 일정"}</span>
+-          <strong>{active===-2?"하루 돌아보기":headline[0]+"　"+headline[1]}</strong><Icon name="next" size={16}/>
+-        </a>
+-        <a href="#album" className="strip-reveal"><Icon name={opened ? "album":"mail"} size={21}/><b>{opened ? "마니또 앨범 보기" : "마니또 공개 · 16시"}</b><strong>{opened ? "OPEN" : countdown}</strong><Icon name="next" size={16}/></a>
+-      </div>
+-      <nav className="trip-nav" aria-label="단합회 바로가기">
+-        <a href="#schedule"><Icon name="clock" size={17}/>일정</a>
+-        <a href="#map"><Icon name="map" size={17}/>지도</a>
+-        <a href="#stop-5"><Icon name="home" size={17}/>숙소</a>
+-        <a href="#album"><Icon name="mail" size={17}/>마니또</a>
+-      </nav>
+-      {problem && <div role="status" className="trip-error">{problem}<button onClick={refresh}>다시 시도</button></div>}
+-      {opened && <div className="album-ready" role="status"><a href="#album">마니또가 공개됐어요. 배정표와 사진 보러 가기 <Icon name="arrow"/></a></div>}
+-      <div className="trip-columns">
+-        <Schedule active={active} stay={trip?.stay} showMap={map} opened={opened}/>
+-        <aside><MemoAtlas mode={mode} stay={trip?.stay} change={setSelection}/>
+-          <div className="trip-stub"><Icon name="mail" size={24}/><div><small>MANITTO　/　16:00</small><b>{opened ? "함께 펼쳐 보는 우리의 기록" : "오후 4시, 마니또 공개"}</b></div><a href="#album" aria-label="마니또 앨범으로"><Icon name="arrow"/></a></div>
+-        </aside>
+-      </div>
+-      <TripAlbum trip={trip} countdown={countdown} reload={refresh} failed={!!trip?.unavailable || !!problem}/>
+-      {personal && <MemoPersonal state={personal}/>}
+-    </main>
+-    <footer><span>우리 밴드　✳　2026.12.16</span><a href="#top">맨 위로 ↑</a></footer>
+-  </div>;
+-}
+diff --git a/app/layout.tsx b/app/layout.tsx
+index 2d4172f..84692d3 100644
+--- a/app/layout.tsx
++++ b/app/layout.tsx
+@@ -3,15 +3,15 @@ import { connection } from "next/server";
+ import "./globals.css";
+ 
+ export const metadata: Metadata = {
+-  title: "우리 밴드 겨울 단합회 · 12월 16일",
+-  description: "출발지에서 중앙역까지, 여섯 명의 하루. 일정과 길찾기, 오후 4시에 열리는 마니또 앨범을 한 곳에서 만나요.",
++  title: "마니또 우체국 — 우리 사이, 비밀 하나",
++  description: "가람, 나래, 다온, 라온, 마루, 바다. 여섯 사람의 다정한 비밀, 12월 16일에 만나요.",
+   robots: { index: false, follow: false },
+ };
+ 
+ export const viewport: Viewport = {
+   width: "device-width",
+   initialScale: 1,
+-  themeColor: "#faf9f3",
++  themeColor: "#f5f2e9",
+ };
+ 
+ export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+diff --git a/app/memory-album.tsx b/app/memory-album.tsx
+index c0ac77f..bd68ed5 100644
+--- a/app/memory-album.tsx
++++ b/app/memory-album.tsx
+@@ -37,7 +37,7 @@ function EmptyPolaroids() {
+ }
+ 
+ export function MemoryAlbumTeaser({ revealed = false }: { revealed?: boolean }) {
+-  return <section className="album-teaser" aria-labelledby="album-teaser-title"><div className="album-teaser-copy"><span className="eyebrow">OUR WINTER, COLLECTED</span><h2 id="album-teaser-title">다정했던 순간들을,<br/><em>한 장씩 모아둘게요.</em></h2><p>살짝 건넨 선물, 몰래 챙긴 작은 마음.<br/>사진과 글로 남겨 두면 우리만의 앨범이 돼요.</p><div className="album-teaser-reveal"><AlbumIcon kind={revealed ? "heart" : "lock"} size={14}/><span>{revealed ? "이제 우리 여섯 명이 함께 보는 앨범" : "12월 16일 오후 4시에 함께 보기"}</span></div><p className="album-teaser-start">{revealed ? <>단톡방 링크를 열면,<br/>우리가 남긴 겨울을 함께 펼칠 수 있어요.</> : <>기존에 로그인한 기기에서,<br/>나만의 첫 기록을 남길 수 있어요.</>}</p></div><EmptyPolaroids/><div className="album-teaser-footer"><span>A SMALL GIFT. A GOOD MEMORY.</span><span>{revealed ? "OPENED TOGETHER" : "TO BE OPENED"} · 12.16 <span aria-hidden="true">✳</span></span></div></section>;
++  return <section className="album-teaser" aria-labelledby="album-teaser-title"><div className="album-teaser-copy"><span className="eyebrow">OUR WINTER, COLLECTED</span><h2 id="album-teaser-title">다정했던 순간들을,<br/><em>한 장씩 모아둘게요.</em></h2><p>살짝 건넨 선물, 몰래 챙긴 작은 마음.<br/>사진과 글로 남겨 두면 우리만의 앨범이 돼요.</p><div className="album-teaser-reveal"><AlbumIcon kind={revealed ? "heart" : "lock"} size={14}/><span>{revealed ? "이제 우리 여섯 명이 함께 보는 앨범" : "지금은 나만 · 12월 16일에는 우리 모두"}</span></div><p className="album-teaser-start">{revealed ? <>메일로 본인을 확인하면,<br/>우리가 남긴 겨울을 함께 펼칠 수 있어요.</> : <>여섯 명 모두 메일 인증을 마치면 바로 상대가 정해지고,<br/>나만의 첫 기록을 남길 수 있어요.</>}</p></div><EmptyPolaroids/><div className="album-teaser-footer"><span>A SMALL GIFT. A GOOD MEMORY.</span><span>{revealed ? "OPENED TOGETHER" : "TO BE OPENED"} · 12.16 <span aria-hidden="true">✳</span></span></div></section>;
+ }
+ 
+ function koreanToday(timestamp: string): string {
+@@ -223,7 +223,7 @@ function MemoryEditor({ entry, today, revealed, quest: questIntent, onClose, onS
+     finally { operationActive.current = false; if (mounted.current) setSaving(false); }
+   }
+ 
+-  return <AlbumDialog className="memory-editor" labelledBy="memory-editor-title" onClose={requestClose} closeDisabled={busy}><div className="editor-top"><span className="eyebrow">A LITTLE KINDNESS, KEPT</span><h2 id="memory-editor-title">{entry ? "한 장의 마음을 다듬어요." : quest ? "미션의 순간을 한 장 남겨요." : "오늘의 다정함을 붙여요."}</h2><p>{revealed ? "기록을 남기면 우리 여섯 명이 함께 볼 수 있어요." : "12월 16일 오후 4시부터 단톡방 링크에 공개되는 기록이에요."}</p></div>{quest ? <QuestMemoryLabel quest={quest} editor/> : null}<form onSubmit={(event) => void save(event)}>
++  return <AlbumDialog className="memory-editor" labelledBy="memory-editor-title" onClose={requestClose} closeDisabled={busy}><div className="editor-top"><span className="eyebrow">A LITTLE KINDNESS, KEPT</span><h2 id="memory-editor-title">{entry ? "한 장의 마음을 다듬어요." : quest ? "미션의 순간을 한 장 남겨요." : "오늘의 다정함을 붙여요."}</h2><p>{revealed ? "기록을 남기면 우리 여섯 명이 함께 볼 수 있어요." : "지금은 나만 읽는 기록. 12월 16일에 함께 펼쳐요."}</p></div>{quest ? <QuestMemoryLabel quest={quest} editor/> : null}<form onSubmit={(event) => void save(event)}>
+     <div className="editor-layout"><div className="editor-photo-column"><div className={`photo-mount ${dragOver ? "is-dragging" : ""} ${visiblePhoto ? "has-photo" : ""}`} onDragOver={(event) => { event.preventDefault(); if (!busy) setDragOver(true); }} onDragLeave={() => setDragOver(false)} onDrop={(event) => { event.preventDefault(); setDragOver(false); if (!busy) void selectPhoto(event.dataTransfer.files?.[0]); }}><span className="memory-tape"/>{visiblePhoto ? <><img className="editor-photo" src={visiblePhoto} alt="기록에 붙일 선물 사진"/><div className="photo-mount-actions"><button type="button" disabled={busy} onClick={() => photoInput.current?.click()}>사진 바꾸기</button><button type="button" disabled={busy} onClick={clearPhoto}>사진 빼기</button></div></> : <button type="button" className="photo-picker" disabled={busy} onClick={() => photoInput.current?.click()}><span className="photo-picker-icon"><AlbumIcon size={30}/></span><strong>{processing ? "사진을 준비하고 있어요…" : "사진 한 장 붙이기"}</strong><span>여기에 놓거나 눌러서 골라 주세요</span><small>사진 없이 글만 남겨도 좋아요.</small></button>}{processing ? <div className="photo-processing" role="status"><span className="album-spinner"/>사진을 예쁘게 준비하는 중…</div> : null}</div><input ref={photoInput} type="file" accept={PHOTO_ACCEPT} className="sr-only" tabIndex={-1} aria-label="선물 사진 파일 선택" disabled={busy} onChange={changePhoto}/><p className="photo-help">JPG · PNG · WEBP, 원본 20MB까지<br/>휴대폰 사진은 알맞은 크기로 줄여서 보관해요.</p><div className="editor-sticker" aria-hidden="true">small gift,<br/><em>big smile.</em><span>✳</span></div></div>
+       <div className="editor-fields"><div className="memory-field"><label htmlFor="memory-date">마음을 건넨 날</label><input id="memory-date" name="happenedOn" type="date" value={happenedOn} max={today} required disabled={busy} onChange={(event) => setHappenedOn(event.target.value)}/></div><div className="memory-field"><div className="memory-field-label"><label htmlFor="memory-title">이 순간의 제목 <span aria-hidden="true">*</span></label><span>{title.length}/80</span></div><input id="memory-title" name="title" type="text" value={title} required maxLength={80} placeholder="어떤 마음을 전했나요?" disabled={busy} onChange={(event) => setTitle(event.target.value)}/></div><div className="memory-field"><div className="memory-field-label"><label htmlFor="memory-note">{quest ? "미션으로 해 본 일" : "오래 기억하고 싶은 이야기"} {quest ? <span aria-hidden="true">*</span> : <span className="optional-label">선택</span>}</label><span>{note.length}/1,200</span></div><textarea id="memory-note" name="note" rows={6} value={note} required={Boolean(quest)} maxLength={1200} placeholder={quest ? "실제로 해 본 일을 한 줄만 남겨 주세요. 기억에 남는 순간이나 계획과 달라진 이야기도 좋아요. 사진은 없어도 괜찮아요." : "준비할 때의 마음, 건네던 순간, 들키지 않으려던 작은 작전까지."} disabled={busy} onChange={(event) => setNote(event.target.value)}/></div><p className="editor-privacy"><AlbumIcon kind={revealed ? "heart" : "lock"} size={13}/>{revealed ? "우리 여섯 명에게만 공개되는 앨범이에요." : "공개일 전에는 작성한 나만 볼 수 있어요."}</p></div></div>
+     <div className="memory-form-notice" aria-live="polite" aria-atomic="true">{error ? <p className="notice error">{error}</p> : null}</div>{discarding ? <div className="discard-confirm" role="alert"><p>작성 중인 내용을 닫을까요?<br/><span>아직 저장하지 않은 내용은 사라져요.</span></p><div><button type="button" className="album-outline-button" onClick={() => setDiscarding(false)}>계속 쓰기</button><button type="button" className="album-danger-text" onClick={onClose}>저장하지 않고 닫기</button></div></div> : <div className="editor-actions"><button type="button" className="album-text-button" disabled={busy} onClick={requestClose}>다음에 쓸게요</button><button type="submit" className="album-primary-button" disabled={busy}>{saving ? "앨범에 붙이는 중…" : processing ? "사진 준비 중…" : entry ? "수정한 기록 저장" : "앨범에 한 장 남기기"}<AlbumIcon kind="arrow" size={18}/></button></div>}
+@@ -262,7 +262,7 @@ export function MemoryAlbum({ state, questIntent, onQuestIntentClose, onQuestSav
+   useEffect(() => {
+     if (questIntent) { setOpen(false); setQuestSaved(false); }
+   }, [questIntent]);
+-
++  const revealed = state.phase === "revealed";
+ 
+   useEffect(() => {
+     const conceal = () => { setOpen(false); setQuestSaved(false); onQuestIntentClose(); };
+@@ -291,7 +291,7 @@ export function MemoryAlbum({ state, questIntent, onQuestIntentClose, onQuestSav
+   return <div className={`sealed-album ${open ? "is-open" : ""}`}>
+     <div className="sealed-album-cover">
+       <span className="sealed-album-icon" aria-hidden="true"><AlbumIcon kind={open ? "camera" : "lock"} size={25}/></span>
+-      <div className="sealed-album-copy"><span className="eyebrow">OUR WINTER, SAFELY KEPT</span><h2>내 폴라로이드 기록</h2><p>{open ? "다 봤다면 앨범을 다시 접어 두세요." : "사진과 이야기는 펼칠 때만 보여요."}</p></div>
++      <div className="sealed-album-copy"><span className="eyebrow">OUR WINTER, SAFELY KEPT</span><h2>{revealed ? "우리의 폴라로이드 앨범" : "나만의 폴라로이드 앨범"}</h2><p>{open ? "다 봤다면 앨범을 다시 접어 두세요." : "사진과 이야기는 펼칠 때만 보여요."}</p></div>
+       <button type="button" className="album-outline-button" aria-expanded={open} aria-controls="private-album-contents" onClick={() => setOpen(value => !value)}>{open ? "앨범 접어 두기" : "앨범 펼쳐 보기"}<AlbumIcon kind={open ? "lock" : "arrow"} size={16}/></button>
+     </div>
+     {questSaved ? <p className="sealed-album-saved" role="status">미션 이름과 함께 폴라로이드를 남겼어요.{!open ? " 앨범은 접어 두었어요." : ""}</p> : null}
+@@ -463,15 +463,15 @@ function MemoryAlbumContents({ state, onQuestSaved }: { state: PublicState; onQu
+     } finally { if (version === mutationVersion.current) { mutationActive.current = false; mutationController.current = null; if (mounted.current) setMutating(false); } }
+   }
+ 
+-  const revealed = feed?.revealed === true;
++  const revealed = state.phase === "revealed" || feed?.revealed === true;
+   const ownCount = feed?.entries.filter((entry) => entry.giver === name).length ?? 0;
+   const entries = feed?.entries.filter((entry) => !revealed || filter === "all" || entry.giver === name) ?? [];
+   const limit = feed?.limit ?? 30;
+   const today = koreanToday(state.serverNow);
+   const canCreate = Boolean(feed?.canWrite) && !mutating;
+ 
+-  return <section className={`memory-album ${revealed ? "is-revealed" : "is-private"}`} aria-labelledby="memory-album-title"><div className="album-heading"><div><span className="eyebrow">THE LITTLE THINGS WE DID</span><h2 id="memory-album-title">{revealed ? "우리의 선물 앨범" : "내가 남긴 기록"}<span aria-hidden="true">✳</span></h2><p>{revealed ? <>이제야 알게 된 마음들, 오래 기억할 순간들.<br/>여섯 사람이 남긴 겨울을 함께 펼쳐 보세요.</> : <>선물도, 작은 마음도. 사진과 글로 한 장씩 남겨요.<br/>12월 16일 오후 4시부터 단톡방 링크로 함께 볼 수 있어요.</>}</p></div><div className="album-heading-action"><span className="album-visibility"><AlbumIcon kind={revealed ? "heart" : "lock"} size={13}/>{revealed ? "여섯 명이 함께 보는 앨범" : "여기서는 내 기록만 보여요"}</span><button type="button" className="album-primary-button" disabled={!canCreate} onClick={() => { setNotice(null); setEditor({ entry: null }); }}><AlbumIcon kind="plus" size={17}/>{ownCount >= limit ? "30장의 마음을 모두 담았어요" : "기록 한 장 남기기"}</button>{feed ? <span className="album-page-count">내가 남긴 기록 <strong>{ownCount}</strong> / {limit}장</span> : null}</div></div>
+-    {revealed && feed ? <div className="album-filterbar"><div className="album-filters" role="group" aria-label="앨범 기록 보기"><button type="button" aria-pressed={filter === "all"} className={filter === "all" ? "is-active" : ""} onClick={() => setFilter("all")}>함께 모은 기록 <span>{feed.entries.length}</span></button><button type="button" aria-pressed={filter === "mine"} className={filter === "mine" ? "is-active" : ""} onClick={() => setFilter("mine")}>내가 남긴 기록 <span>{ownCount}</span></button></div><span>최근의 마음부터 차곡차곡</span></div> : <div className="album-private-line"><span>MY SECRET SCRAPBOOK</span><span>MY RECORDS · 12.16</span></div>}
++  return <section className={`memory-album ${revealed ? "is-revealed" : "is-private"}`} aria-labelledby="memory-album-title"><div className="album-heading"><div><span className="eyebrow">THE LITTLE THINGS WE DID</span><h2 id="memory-album-title">{revealed ? "우리의 선물 앨범" : "몰래 쌓아 두는, 다정한 기록"}<span aria-hidden="true">✳</span></h2><p>{revealed ? <>이제야 알게 된 마음들, 오래 기억할 순간들.<br/>여섯 사람이 남긴 겨울을 함께 펼쳐 보세요.</> : <>선물도, 작은 마음도. 사진과 글로 한 장씩 남겨요.<br/>12월 16일 00:00 · 한국시간에 여섯 명에게 공개돼요.</>}</p></div><div className="album-heading-action"><span className="album-visibility"><AlbumIcon kind={revealed ? "heart" : "lock"} size={13}/>{revealed ? "여섯 명이 함께 보는 앨범" : "공개 전에는 나만 볼 수 있어요"}</span><button type="button" className="album-primary-button" disabled={!canCreate} onClick={() => { setNotice(null); setEditor({ entry: null }); }}><AlbumIcon kind="plus" size={17}/>{ownCount >= limit ? "30장의 마음을 모두 담았어요" : "기록 한 장 남기기"}</button>{feed ? <span className="album-page-count">내가 남긴 기록 <strong>{ownCount}</strong> / {limit}장</span> : null}</div></div>
++    {revealed && feed ? <div className="album-filterbar"><div className="album-filters" role="group" aria-label="앨범 기록 보기"><button type="button" aria-pressed={filter === "all"} className={filter === "all" ? "is-active" : ""} onClick={() => setFilter("all")}>함께 모은 기록 <span>{feed.entries.length}</span></button><button type="button" aria-pressed={filter === "mine"} className={filter === "mine" ? "is-active" : ""} onClick={() => setFilter("mine")}>내가 남긴 기록 <span>{ownCount}</span></button></div><span>최근의 마음부터 차곡차곡</span></div> : <div className="album-private-line"><span>MY SECRET SCRAPBOOK</span><span>TO BE OPENED · 12.16</span></div>}
+     <div className="album-notices" aria-live="polite" aria-atomic="true">{notice ? <p className={`notice ${notice.kind}`}>{notice.text}</p> : null}{loadError ? <p className="notice error">{loadError} <button type="button" className="album-text-button" disabled={mutating} onClick={() => void refresh()}>다시 불러오기</button></p> : null}</div>
+     {loading && !feed ? <div className="album-loading" role="status"><span className="album-spinner"/><p>우리의 순간들을 펼치고 있어요.</p></div> : !feed ? <div className="album-unavailable"><AlbumIcon size={28}/><p>앨범을 잠시 펼치지 못했어요.<br/>위의 다시 불러오기를 눌러 주세요.</p></div> : entries.length ? <div className="memory-grid">{entries.map((entry, index) => <MemoryCard key={entry.id} entry={entry} index={index} revealed={revealed} own={entry.giver === name} disabled={mutating} onEdit={() => { setNotice(null); setEditor({ entry }); }} onDelete={() => setDeleting(entry)} onPhoto={() => setPhoto(entry)}/>)}</div> : <div className="album-empty"><EmptyPolaroids/><div><span className="eyebrow">THE FIRST PAGE IS YOURS</span><h3>{revealed && filter === "all" ? "우리의 앨범이 첫 순간을 기다려요." : "아직 붙이지 않은 첫 페이지"}</h3><p>거창한 선물이 아니어도 좋아요.<br/>누군가를 떠올린 오늘의 마음이면 충분해요.</p>{canCreate ? <button type="button" className="album-text-button" onClick={() => setEditor({ entry: null })}>첫 기록 남기기 <AlbumIcon kind="arrow" size={16}/></button> : null}</div></div>}
+     {feed && ownCount >= limit ? <p className="album-limit-note">한 사람당 30장까지 보관해요. 이미 남긴 기록은 언제든 다듬을 수 있어요.</p> : null}<div className="album-bottomline"><span>EVERY LITTLE KINDNESS HAS A STORY.</span><span aria-hidden="true">♡</span></div>
+diff --git a/app/page.tsx b/app/page.tsx
+index 9471b31..96e199b 100644
+--- a/app/page.tsx
++++ b/app/page.tsx
+@@ -1,7 +1,288 @@
+-import { WinterTrain } from "./winter-train";
+-import { DayTrip } from "./day-trip";
+-import "./trip.css";
++"use client";
++
++import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
++import { NAMES, REVEAL_AT, type PublicState } from "@/lib/shared";
++import { PRIVATE_SESSION_CHANGED, PRIVATE_SESSION_CHANNEL, PrivateReadGate } from "@/lib/private-view";
++import { MemoryAlbum, MemoryAlbumTeaser, type QuestMemoryIntent } from "./memory-album";
++import { VillageInvitation } from "./village-invitation";
++import { DailyQuestCard } from "./daily-quest-card";
++
++type Notice = { text: string; kind: "error" | "success" } | null;
++
++function MailIcon({ className = "" }: { className?: string }) {
++  return <svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2" stroke="currentColor" strokeWidth="1.6"/><path d="m4 7 8 6 8-6M4 17l5-5m11 5-5-5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>;
++}
++
++function ArrowIcon() {
++  return <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>;
++}
++
++function LockIcon() {
++  return <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="5" y="9" width="10" height="8" rx="2" stroke="currentColor" strokeWidth="1.4"/><path d="M7 9V6a3 3 0 0 1 6 0v3m-3 3v2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>;
++}
++
++function Star({ className = "" }: { className?: string }) {
++  return <svg className={className} viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="m24 3 4 16 17 5-17 4-4 17-5-17L3 24l16-5 5-16Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/></svg>;
++}
++
++function Postmark({ className = "" }: { className?: string }) {
++  return <div className={`postmark ${className}`} aria-hidden="true"><span>MANITTO POST OFFICE</span><strong>12.16</strong><span>WITH LOVE · 2026</span></div>;
++}
++
++function EnvelopeArt() {
++  return <div className="mail-art" aria-hidden="true">
++    <div className="art-note"><span>To. 소중한 누군가</span><p>아직은 비밀이지만,<br/>늘 당신을 응원하고 있어요.</p><span className="note-sign">From. 당신의 마니또</span></div>
++    <svg className="art-envelope" viewBox="0 0 450 260" fill="none"><path d="M18 28c0-9 7-16 16-16h382c9 0 16 7 16 16v204c0 9-7 16-16 16H34c-9 0-16-7-16-16V28Z" fill="#D8DFCC" stroke="#A9B4A0" strokeWidth="1.5"/><path d="M21 24 225 172 429 24" fill="#E9EDDF" stroke="#A9B4A0" strokeWidth="1.5" strokeLinejoin="round"/><path d="M20 244 168 126m262 118L281 126" stroke="#A9B4A0" strokeWidth="1.5"/><path d="M24 244 193 111c19-15 44-15 63 0l170 133" fill="#DDE4D2" stroke="#A9B4A0" strokeWidth="1.5" strokeLinejoin="round"/></svg>
++    <span className="wax-seal">m.</span><span className="art-caption">a little kindness, secretly.</span><Star className="art-star"/>
++  </div>;
++}
++
++function Countdown({ serverNow, revealAt, receivedAt, onReveal }: { serverNow?: string; revealAt: string; receivedAt: number; onReveal: () => void }) {
++  const [tick, setTick] = useState<number | null>(null);
++  const refreshed = useRef(false);
++  const serverTimestamp = serverNow ? Date.parse(serverNow) : null;
++  const deadline = Date.parse(revealAt);
++  const correctedNow = tick === null ? null : tick + (serverTimestamp === null ? 0 : serverTimestamp - receivedAt);
++  const remaining = correctedNow === null ? null : Math.max(0, deadline - correctedNow);
++  const days = remaining === null ? null : Math.ceil(remaining / 86_400_000);
++
++  useEffect(() => {
++    setTick(Date.now());
++    const timer = window.setInterval(() => setTick(Date.now()), 1000);
++    return () => window.clearInterval(timer);
++  }, []);
++
++  useEffect(() => {
++    if (remaining === 0 && !refreshed.current) {
++      refreshed.current = true;
++      onReveal();
++    }
++  }, [remaining, onReveal]);
++
++  return <div className="reveal-date"><span className="date-dot"/><span>우리의 비밀이 열리는 날</span><strong>12.16</strong><span className="day-counter">{days === null ? "확인 중" : days === 0 ? "공개일 도착" : `D-${days}`}</span></div>;
++}
++
++function ParticipantStamps({ state }: { state: PublicState | null }) {
++  const ready = state?.participants.filter((person) => person.status === "ready").length ?? 0;
++  return <section className="participants-section" aria-labelledby="participants-title">
++    <div className="section-heading"><div><span className="eyebrow">OUR LITTLE CIRCLE</span><h2 id="participants-title">여섯 명의 마음이 모이면</h2></div><span className="ready-count">{state ? <><strong>{ready}</strong> / 6 준비 완료</> : "초대장 확인 중"}</span></div>
++    <ul className="participant-stamps">{NAMES.map((name, index) => {
++      const person = state?.participants.find((entry) => entry.name === name);
++      const status = person?.status;
++      return <li className={`participant-stamp stamp-${index} ${status === "ready" ? "is-ready" : ""}`} key={name}>
++        <div className="stamp-inner"><span className="stamp-number">0{index + 1}</span><span className="stamp-symbol" aria-hidden="true">{["✳", "✿", "✦", "❋", "✷", "❀"][index]}</span><strong>{name}</strong><span className="stamp-status">{!state ? "확인 중" : status === "ready" ? "✓ 함께하는 중" : status === "pending" ? "참여 확인 중" : "초대했어요"}</span></div>
++      </li>;
++    })}</ul>
++    <p className="participants-note">여섯 명 모두 메일 인증을 마치면 바로 상대가 정해져요. 배정은 한 번만 진행해요.</p>
++  </section>;
++}
++
++function ReadyEnvelope({ state, onJoin, busy }: { state: PublicState; onJoin: () => void; busy: boolean }) {
++  const [open, setOpen] = useState(false);
++  const recipient = state.viewer?.recipient;
++  const ready = state.participants.filter((person) => person.status === "ready").length;
++
++  useEffect(() => {
++    const conceal = () => { if (document.hidden) setOpen(false); };
++    document.addEventListener("visibilitychange", conceal);
++    return () => document.removeEventListener("visibilitychange", conceal);
++  }, []);
++
++  if (!state.viewer?.approved) return <div className="center-panel"><span className="round-icon"><MailIcon/></span><span className="eyebrow">YOU’RE INVITED</span><h2>{state.viewer?.name}님, 본인 확인 완료!</h2><p>이제 여섯 사람의 비밀에 함께해 주세요.<br/>참여를 완료하면 초대장이 준비돼요.</p><button type="button" className="primary-button join-button" onClick={onJoin} disabled={busy}>{busy ? "초대장 준비 중…" : "참여 완료하기"}<ArrowIcon/></button></div>;
++
++  if (!recipient) return <div className="center-panel"><span className="round-icon"><MailIcon/></span><span className="eyebrow">YOU’RE ON THE LIST</span><h2>{state.viewer.name}님, 잘 오셨어요.</h2><p>여섯 명 모두 메일 인증을 마치면<br/>바로 마니또 상대가 정해져요.</p><div className="arrival-progress" aria-label={`6명 중 ${ready}명 준비 완료`}>{NAMES.map((name, index) => <span key={name} className={index < ready ? "arrived" : ""}/>)}</div><p className="arrival-label"><strong>{ready}명의 마음</strong>이 모였어요</p><span className="small-note">상대가 정해지면, 아래 앨범에 선물과 마음도 남겨 보세요.</span></div>;
++
++  return <div className="personal-letter"><span className="eyebrow">A SECRET, JUST FOR YOU</span><h2>{state.viewer.name}님 앞으로 온 편지</h2><p>당신의 다정함이 향할 한 사람.</p><div id="personal-letter-content" className={`secret-envelope ${open ? "is-open" : ""}`} aria-live="polite" aria-atomic="true">
++    {open ? <div className="recipient-card"><span>당신이 챙겨 줄 사람은</span><strong>{recipient}</strong><span>조금 더 다정하게, 조금 더 몰래.</span><Star className="recipient-star"/></div> : <div className="sealed-letter" aria-hidden="true"><div className="sealed-flap"/><span className="small-wax-seal">m.</span><span className="sealed-address">오직 {state.viewer.name}님만 열어 보기</span></div>}
++  </div><button type="button" className={`primary-button ${open ? "secondary-button" : ""}`} onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls="personal-letter-content">{open ? "편지 다시 접어 두기" : "나의 마니또 확인하기"}{open ? <LockIcon/> : <ArrowIcon/>}</button><p className="privacy-note"><LockIcon/>누가 나를 챙기는지는 12월 16일에 알게 돼요.</p></div>;
++}
++
++function RevealedLetters({ state }: { state: PublicState }) {
++  return <div className="revealed-panel"><span className="eyebrow">THE SECRET IS OUT</span><h2>다정함의 주인을 소개해요.</h2><p>그동안 당신 곁에 있었던 마니또는 누구였을까요?</p>{state.pairings?.length ? <ul className="pairings">{state.pairings.map(({ giver, recipient }) => <li key={giver}><span>{giver}</span><span className="pairing-arrow"><span className="sr-only">님이 챙겨 준 사람은</span><ArrowIcon/></span><strong>{recipient}</strong></li>)}</ul> : <div className="soft-label">참여자 본인 확인 후 전체 편지를 볼 수 있어요.</div>}<p className="reveal-signoff">우리의 겨울을 조금 더 따뜻하게.<br/><span>With love, 마니또 우체국</span></p></div>;
++}
++
++async function post(path: string, body: unknown = {}) {
++  const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", cache: "no-store", body: JSON.stringify(body) });
++  const data = await response.json().catch(() => ({})) as { error?: string; message?: string; code?: string };
++  if (!response.ok) {
++    const message = data.error || data.message || "";
++    if (/[가-힣]/.test(message)) throw new Error(message);
++    if (response.status === 429) throw new Error("잠시만 쉬어 갈게요. 조금 후에 다시 시도해 주세요.");
++    if (data.code?.includes("OTP") || data.code?.includes("EXPIRED")) throw new Error("인증번호가 맞지 않거나 만료됐어요. 번호를 확인하거나 새로 받아 주세요.");
++    throw new Error("요청을 완료하지 못했어요. 입력한 내용을 확인하고 다시 시도해 주세요.");
++  }
++  return data;
++}
++
++function GuestAuth({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
++  const [email, setEmail] = useState("");
++  const [otp, setOtp] = useState("");
++  const [step, setStep] = useState<"email" | "code">("email");
++  const [busy, setBusy] = useState<"send" | "verify" | null>(null);
++  const [notice, setNotice] = useState<Notice>(null);
++  const [resendAt, setResendAt] = useState(0);
++  const [now, setNow] = useState(0);
++  const codeInput = useRef<HTMLInputElement>(null);
++  const cooldown = Math.max(0, Math.ceil((resendAt - now) / 1000));
++
++  useEffect(() => {
++    if (!resendAt) return;
++    const timer = window.setInterval(() => setNow(Date.now()), 1000);
++    return () => window.clearInterval(timer);
++  }, [resendAt]);
++
++  useEffect(() => {
++    if (step === "code") codeInput.current?.focus();
++  }, [step]);
++
++  async function sendCode(event?: FormEvent<HTMLFormElement>) {
++    event?.preventDefault();
++    if (busy || cooldown > 0) return;
++    setBusy("send"); setNotice(null);
++    try {
++      await post("/api/auth/email-otp/send-verification-otp", { email: email.trim(), type: "sign-in" });
++      const sentAt = Date.now();
++      setNow(sentAt); setResendAt(sentAt + 60_000); setOtp(""); setStep("code");
++      setNotice({ kind: "success", text: "인증번호 발송을 요청했어요. 초대된 이메일의 받은편지함을 확인해 주세요." });
++      codeInput.current?.focus();
++    } catch (error) { setNotice({ kind: "error", text: error instanceof Error ? error.message : "인증번호를 보내지 못했어요. 다시 시도해 주세요." }); }
++    finally { setBusy(null); }
++  }
++
++  async function verifyCode(event: FormEvent<HTMLFormElement>) {
++    event.preventDefault();
++    if (busy || otp.length !== 6) return;
++    setBusy("verify"); setNotice(null);
++    try {
++      await post("/api/auth/sign-in/email-otp", { email: email.trim(), otp });
++      setOtp(""); await onSignedIn();
++    } catch (error) { setOtp(""); setNotice({ kind: "error", text: error instanceof Error ? error.message : "인증번호를 확인해 주세요." }); codeInput.current?.focus(); }
++    finally { setBusy(null); }
++  }
++
++  return <div className="guest-auth"><span className="eyebrow">YOUR INVITATION AWAITS</span><h2>{step === "email" ? <>당신의 이름으로<br/>도착한 초대장</> : <>메일함에 도착한<br/>여섯 자리의 비밀</>}</h2><p className="auth-intro">{step === "email" ? <>초대받은 이메일로 본인을 확인하고,<br/>우리의 작은 비밀에 함께해 주세요.</> : <>이메일로 받은 인증번호를 입력해 주세요.<br/>인증번호는 5분 동안 사용할 수 있어요.</>}</p>
++    {step === "email" ? <form onSubmit={(event) => void sendCode(event)} className="auth-form"><label htmlFor="email">초대받은 이메일</label><input id="email" name="email" type="email" autoComplete="email" placeholder="member01@example.test" value={email} onChange={(event) => setEmail(event.target.value)} required maxLength={254} disabled={busy !== null} spellCheck={false} autoCapitalize="none"/><p className="field-help">미리 등록된 여섯 사람의 이메일로만 참여할 수 있어요.</p><button type="submit" className="primary-button" disabled={busy !== null || cooldown > 0}>{busy === "send" ? "인증번호 보내는 중…" : cooldown > 0 ? `${cooldown}초 후 다시 요청할 수 있어요` : "인증번호 받기"}<ArrowIcon/></button></form>
++    : <form onSubmit={(event) => void verifyCode(event)} className="auth-form"><div className="sent-email"><span>{email.trim()}</span><button type="button" className="text-button" disabled={busy !== null} onClick={() => { setStep("email"); setOtp(""); setNotice(null); }}>변경</button></div><label htmlFor="otp">인증번호 6자리</label><input ref={codeInput} id="otp" name="otp" className="otp-input" type="text" inputMode="numeric" autoComplete="one-time-code" placeholder="000000" pattern="[0-9]{6}" minLength={6} maxLength={6} value={otp} onChange={(event) => setOtp(event.target.value.replace(/[^0-9]/g, "").slice(0, 6))} required disabled={busy !== null} aria-describedby="code-help"/><p id="code-help" className="field-help">메일이 없다면 스팸함도 확인해 주세요.</p><button type="submit" className="primary-button" disabled={busy !== null || otp.length !== 6}>{busy === "verify" ? "초대장 확인 중…" : "내 초대장 열기"}<ArrowIcon/></button><button type="button" className="resend-button" disabled={busy !== null || cooldown > 0} onClick={() => void sendCode()}>{busy === "send" ? "다시 보내는 중…" : cooldown > 0 ? `${cooldown}초 후 인증번호 다시 받기` : "인증번호 다시 받기"}</button></form>}
++    <div className="auth-notice" aria-live="polite" aria-atomic="true">{notice ? <p className={`notice ${notice.kind}`}>{notice.text}</p> : null}</div><p className="auth-privacy"><LockIcon/>이메일은 다른 참여자에게 공개되지 않아요.</p>
++  </div>;
++}
+ 
+ export default function Home() {
+-  return <DayTrip art={<WinterTrain/>} initialTime={Date.now()}/>;
++  const [state, setState] = useState<PublicState | null>(null);
++  const [receivedAt, setReceivedAt] = useState(0);
++  const [notice, setNotice] = useState<Notice>(null);
++  const [busy, setBusy] = useState<string | null>(null);
++  const [loadFailed, setLoadFailed] = useState(false);
++  const [questMemoryIntent, setQuestMemoryIntent] = useState<QuestMemoryIntent | null>(null);
++  const [memoryRevision, setMemoryRevision] = useState(0);
++  const closeQuestMemory = useCallback(() => setQuestMemoryIntent(null), []);
++  const refreshQuestMemory = useCallback(() => setMemoryRevision(value => value + 1), []);
++  const reads = useRef(new PrivateReadGate());
++  const authChanging = useRef(false);
++  const sessionChannel = useRef<BroadcastChannel | null>(null);
++  const mounted = useRef(true);
++
++  const conceal = useCallback(() => {
++    reads.current.pause();
++    setQuestMemoryIntent(null);
++    // Keep the unauthenticated OTP form intact when someone opens their mail app.
++    setState(current => current?.viewer ? null : current);
++  }, []);
++
++  const refresh = useCallback(async () => {
++    if (!mounted.current || authChanging.current || document.hidden) return;
++    const ticket = reads.current.begin();
++    if (!ticket) return;
++    try {
++      const response = await fetch("/api/state", { cache: "no-store", credentials: "same-origin", signal: ticket.signal });
++      if (!response.ok) throw new Error("상태를 가져오지 못했어요.");
++      const next = await response.json() as PublicState;
++      if (mounted.current && reads.current.accepts(ticket)) { setReceivedAt(Date.now()); setState(next); setQuestMemoryIntent(current => current?.viewerName === next.viewer?.name ? current : null); setLoadFailed(false); }
++    } catch {
++      if (mounted.current && reads.current.accepts(ticket)) { setState(null); setLoadFailed(true); }
++    }
++  }, []);
++
++  useEffect(() => {
++    mounted.current = true;
++    const revalidate = () => {
++      conceal();
++      if (!document.hidden && !authChanging.current) { reads.current.resume(); void refresh(); }
++    };
++    const visibility = () => { if (document.hidden) conceal(); else revalidate(); };
++    // A native photo picker also focuses the window on return. Keep an active
++    // editor mounted there; hidden/pagehide and session broadcasts already seal it.
++    const refocus = () => { if (!document.hidden && !authChanging.current) { reads.current.resume(); void refresh(); } };
++    revalidate();
++    const timer = window.setInterval(() => { if (!document.hidden) void refresh(); }, 30_000);
++    window.addEventListener("focus", refocus);
++    window.addEventListener("pagehide", conceal);
++    window.addEventListener("pageshow", revalidate);
++    document.addEventListener("visibilitychange", visibility);
++    try {
++      if (typeof BroadcastChannel !== "undefined") {
++        const channel = new BroadcastChannel(PRIVATE_SESSION_CHANNEL);
++        sessionChannel.current = channel;
++        channel.onmessage = event => { if (event.data === PRIVATE_SESSION_CHANGED) revalidate(); };
++      }
++    } catch { /* Visibility and focus revalidation also work when channels are unavailable. */ }
++    return () => {
++      mounted.current = false; reads.current.pause(); window.clearInterval(timer);
++      window.removeEventListener("focus", refocus); window.removeEventListener("pagehide", conceal);
++      window.removeEventListener("pageshow", revalidate); document.removeEventListener("visibilitychange", visibility);
++      sessionChannel.current?.close(); sessionChannel.current = null;
++    };
++  }, [conceal, refresh]);
++
++  function notifySessionChange() {
++    try { sessionChannel.current?.postMessage(PRIVATE_SESSION_CHANGED); } catch { /* No identity or token is broadcast. */ }
++  }
++
++  async function act(key: string, path: string, payload?: unknown) {
++    setBusy(key); setNotice(null);
++    if (key === "logout") { authChanging.current = true; conceal(); }
++    try { await post(path, payload); }
++    catch (error) { setNotice({ kind: "error", text: error instanceof Error ? error.message : "잠시 후 다시 시도해 주세요." }); }
++    finally {
++      if (key === "logout") { authChanging.current = false; notifySessionChange(); }
++      if (mounted.current && !document.hidden) { reads.current.resume(); await refresh(); }
++      if (mounted.current) setBusy(null);
++    }
++  }
++
++  async function finishSignIn() {
++    setBusy("join"); setNotice(null);
++    authChanging.current = true; conceal(); notifySessionChange();
++    try { await post("/api/join"); }
++    catch (error) { setNotice({ kind: "error", text: error instanceof Error ? error.message : "참여 완료 버튼을 눌러 다시 시도해 주세요." }); }
++    finally {
++      authChanging.current = false; notifySessionChange();
++      if (mounted.current && !document.hidden) { reads.current.resume(); await refresh(); }
++      if (mounted.current) setBusy(null);
++    }
++  }
++
++  return <div className="site-shell">
++    <a href="#invitation" className="skip-link">내 초대장으로 바로 가기</a>
++    <header className="site-header"><a href="/" className="wordmark" aria-label="마니또 우체국 홈"><span className="brand-icon"><MailIcon/></span><span>마니또 우체국<small>MANITTO POST OFFICE</small></span></a><div className="header-right"><span className="edition-label">WINTER EDITION · 2026</span>{state?.viewer ? <button className="text-button" disabled={busy !== null} onClick={() => void act("logout", "/api/auth/sign-out")}>{busy === "logout" ? "나가는 중…" : "로그아웃"}</button> : <a className="header-link" href="#invitation">내 초대장 <span aria-hidden="true">↗</span></a>}</div></header>
++    <main>
++      <section className="hero" aria-labelledby="hero-title">
++        <div className="hero-story"><div className="hero-kicker"><span className="tiny-star">✳</span>단 여섯 명을 위한, 작은 겨울</div><h1 id="hero-title">우리 사이,<br/><em>비밀 하나.</em><Star className="heading-star"/></h1><p className="hero-description">누군가의 하루를 몰래 따뜻하게 해 줄 시간.<br/>이 겨울, 당신은 누구의 마니또가 될까요?</p><EnvelopeArt/><Countdown serverNow={state?.serverNow} revealAt={state?.revealAt ?? REVEAL_AT} receivedAt={receivedAt} onReveal={refresh}/></div>
++        <div className="invitation-wrap" id="invitation"><div className="invitation-card"><div className="card-topline"><span>PRIVATE & CONFIDENTIAL</span><span>No. 006</span></div><Postmark className="card-postmark"/>
++          {!state ? <div className="center-panel loading-panel"><span className="round-icon"><MailIcon/></span><span className="eyebrow">A LETTER FOR YOU</span><h2>{loadFailed ? "초대장을 가져오지 못했어요" : "당신의 초대장을 찾고 있어요"}</h2><p>{loadFailed ? "연결을 확인하고 다시 열어 주세요." : "잠시만 기다려 주세요."}</p>{loadFailed ? <button type="button" className="primary-button" onClick={() => void refresh()}>다시 확인하기<ArrowIcon/></button> : <span className="loading-dots" aria-label="불러오는 중"><i/><i/><i/></span>}</div>
++          : !state.configured ? <div className="center-panel"><span className="round-icon"><MailIcon/></span><span className="eyebrow">COMING WITH LOVE</span><h2>초대장이 준비 중이에요</h2><p>여섯 사람을 위한 우체국이 곧 열려요.<br/>다시 만나러 와 주세요.</p><span className="soft-label">올겨울, 다정한 비밀이 시작됩니다.</span></div>
++          : !state.viewer ? <GuestAuth onSignedIn={finishSignIn}/>
++          : state.phase === "revealed" ? <RevealedLetters state={state}/>
++          : <ReadyEnvelope key={state.viewer.name} state={state} onJoin={() => void act("join", "/api/join")} busy={busy !== null}/>}
++          <div className="card-bottomline"><span>SEALED WITH A LITTLE KINDNESS</span><span aria-hidden="true">✳</span></div>
++        </div><p className="below-card-note"><LockIcon/>가람도 똑같이, 자신의 편지 한 통만 볼 수 있어요.</p></div>
++      </section>
++      <div className="notice-region" aria-live="polite" aria-atomic="true">{notice ? <p className={`notice ${notice.kind}`}>{notice.text}</p> : loadFailed && state ? <p className="notice error">연결이 잠시 끊겼어요. 다시 확인하고 있어요. <button className="text-button" onClick={() => void refresh()}>다시 확인</button></p> : null}</div>
++      <ParticipantStamps state={state}/>
++      {state?.configured && state.viewer?.approved ? <DailyQuestCard key={`quest-${state.viewer.name}`} viewerName={state.viewer.name} memoryRevision={memoryRevision} onRecordQuest={setQuestMemoryIntent}/> : null}
++      <VillageInvitation ready={Boolean(state?.configured && state.viewer?.approved)}/>
++      {state?.configured && state.viewer?.approved && state.phase !== "waiting" ? <MemoryAlbum key={`album-${state.viewer.name}`} state={state} questIntent={questMemoryIntent} onQuestIntentClose={closeQuestMemory} onQuestSaved={refreshQuestMemory}/> : <MemoryAlbumTeaser revealed={state?.phase === "revealed"}/>}
++      <section className="how-it-works" aria-labelledby="how-title"><h2 id="how-title">우리의 작은 약속</h2><ol><li><span className="step-number">01</span><div><h3>내 이름으로 들어오기</h3><p>초대된 여섯 명만,<br/>사내메일 인증 후 함께해요.</p></div></li><li><span className="step-number">02</span><div><h3>마음은 살짝, 비밀은 꼭</h3><p>나에게 정해진 한 사람을<br/>아무도 모르게 챙겨 주세요.</p></div></li><li><span className="step-number">03</span><div><h3>12월 16일, 함께 열기</h3><p>12월 16일 00:00 · 한국시간<br/>모든 마니또가 공개돼요.</p></div></li></ol></section>
++    </main><footer className="site-footer"><span className="footer-signature">작은 마음이, 따뜻한 겨울이 되도록.</span><span>FOR OUR SIX · WITH LOVE <span aria-hidden="true">♡</span></span></footer>
++  </div>;
+ }
+diff --git a/app/trip-album.tsx b/app/trip-album.tsx
+deleted file mode 100644
+index a5eb37c..0000000
+--- a/app/trip-album.tsx
++++ /dev/null
+@@ -1,59 +0,0 @@
+-"use client";
+-import { useEffect, useRef, useState } from "react";
+-import type { PhotoCard, Trip } from "@/lib/outing-types";
+-import { Icon } from "./trip-icons";
+-
+-function Photo({ item }: { item: PhotoCard }) {
+-  const [failed, setFailed] = useState(false);
+-  if (!item.hasPhoto || failed) return <div className="trip-post"><Icon name="mail" size={45}/>{failed ? "사진을 다시 열어 주세요." : item.giver + "의 편지"}</div>;
+-  return <img alt={item.title} loading="lazy" src={`/api/outing/photos/${item.id}`} onError={() => setFailed(true)}/>;
+-}
+-
+-function Lightbox({ items, selected, close }: { items: PhotoCard[]; selected: number; close: () => void }) {
+-  const dialog = useRef<HTMLDialogElement>(null);
+-  const [index, setIndex] = useState(selected);
+-  const touch = useRef(0);
+-  const item = items[index];
+-  const go = (delta: number) => setIndex(i => (i + delta + items.length) % items.length);
+-  useEffect(() => {
+-    const el = dialog.current!;
+-    const prev = document.body.style.overflow;
+-    document.body.style.overflow = "hidden"; el.showModal();
+-    return () => { el.close(); document.body.style.overflow = prev; };
+-  }, []);
+-  return <dialog ref={dialog} aria-label="추억 크게 보기" className="trip-dialog"
+-    onClick={e => { if (e.target === e.currentTarget) close(); }}
+-    onCancel={close} onKeyDown={e => { if (e.key === "ArrowRight") go(1); if (e.key === "ArrowLeft") go(-1); }}>
+-    <div><div className="trip-dialog-head"><b>{item.giver} → {item.recipient}</b><span>{index + 1} / {items.length}</span>
+-      <button aria-label="닫기" onClick={close}><Icon name="close"/></button></div>
+-      <div key={item.id} className="trip-dialog-content" onTouchStart={e => {touch.current = e.touches[0].clientX;}}
+-        onTouchEnd={e => {const dx=e.changedTouches[0].clientX-touch.current;if(Math.abs(dx)>70) go(dx<0 ? 1 : -1);}}>
+-        <Photo item={item}/><article><small>{item.happenedOn.replaceAll("-", ". ")}</small><h3>{item.title}</h3>
+-          {item.questTitle && <b>미션 · {item.questTitle}</b>}<p>{item.note}</p></article>
+-      </div>
+-      {items.length > 1 && <div className="trip-dialog-nav"><button onClick={() => go(-1)}><Icon name="prev"/>이전</button><button onClick={() => go(1)}>다음<Icon name="next"/></button></div>}
+-    </div>
+-  </dialog>;
+-}
+-export function TripAlbum({ trip, countdown, reload, failed }: { trip: Trip | null; countdown: string; reload: () => void; failed: boolean }) {
+-  const [selected, setSelected] = useState<number | null>(null);
+-  const [giver, setGiver] = useState("");
+-  const items = (trip?.memories ?? []).filter(item => !giver || giver === item.giver);
+-  if (!trip?.pairings) return <section id="album" className="trip-lock">
+-    <div className="lock-graphic"><Icon name="mail" size={56}/><span><Icon name="lock" size={20}/></span></div>
+-    <div><small>12.16 WED　/　16:00 KST</small><h2>누가 내 마니또였을까?</h2>
+-      <p>{failed ? "앨범을 연결하지 못했어요. 잠시 후 다시 열어 주세요." : trip?.stay ? "오후 4시가 되면 여섯 명의 배정표와 사진, 이야기가 여기서 열려요." : "단톡방 전용 링크로 들어오면 12월 16일 오후 4시부터 함께 볼 수 있어요."}</p></div>
+-    {failed ? <button onClick={reload}>다시 연결하기</button> : <strong>{countdown}</strong>}
+-  </section>;
+-  return <section id="album" className="trip-gallery">
+-    <div className="trip-heading"><h2><Icon name="mail" size={26}/>우리의 마니또</h2><button onClick={reload}><Icon name="refresh" size={16}/>새로고침</button></div>
+-    <p>왼쪽이 챙겨 준 사람, 오른쪽이 받은 사람이에요. 한 쌍을 누르면 그 사람이 남긴 기록만 보여요.</p>
+-    <div className="trip-pairs">{trip.pairings.map(pair => <button key={pair.giver} aria-pressed={giver === pair.giver} onClick={() => { setGiver(giver === pair.giver ? "" : pair.giver);setSelected(null); }}>
+-      <span>{pair.giver}</span><Icon name="arrow"/><b>{pair.recipient}</b></button>)}</div>
+-    <div className="trip-heading"><h2><Icon name="album" size={24}/>{giver ? giver + "의 기록" : "우리의 폴라로이드"} <small>{items.length}장</small></h2>{giver && <button onClick={() => setGiver("")}>전체 보기</button>}</div>
+-    {items.length === 0 ? <p>아직 남긴 기록이 없어요.</p> : <div className="trip-photos">{items.map((item,i) => <button key={item.id} onClick={() => setSelected(i)}>
+-      <Photo item={item}/><small>{item.happenedOn.replaceAll("-", ". ")}　·　{item.giver} → {item.recipient}</small><b>{item.title}</b>
+-      {item.note && <span>{item.note}</span>}</button>)}</div>}
+-    {selected !== null && items[selected] && <Lightbox key={items.map(i=>i.id).join()} selected={selected} items={items} close={() => setSelected(null)}/>}
+-  </section>;
+-}
+diff --git a/app/trip-icons.tsx b/app/trip-icons.tsx
+deleted file mode 100644
+index e218083..0000000
+--- a/app/trip-icons.tsx
++++ /dev/null
+@@ -1,36 +0,0 @@
+-import type { ReactNode } from "react";
+-
+-const paths = {
+-  calendar: <><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18M12 13v5m-2.5-2.5h5"/></>,
+-  clock: <><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></>,
+-  map: <path d="m2 6 6-3 8 3 6-3v15l-6 3-8-3-6 3zM8 3v15m8-12v15"/>,
+-  mail: <><rect x="2" y="5" width="20" height="15" rx="3"/><path d="m3 7 9 7 9-7"/></>,
+-  arrow: <path d="M4 12h16m-6-6 6 6-6 6"/>,
+-  next: <path d="m9 5 7 7-7 7"/>, prev: <path d="m15 5-7 7 7 7"/>,
+-  more: <path d="M6 9l6 6 6-6"/>,
+-  out: <path d="M6 18 18 6M7 6h11v11"/>,
+-  locate: <path d="m3 10 18-7-7 18-2-9z"/>,
+-  pin: <><path d="M20 10c0 5-8 12-8 12s-8-7-8-12a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></>,
+-  camera: <><path d="M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></>,
+-  lock: <><rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/></>,
+-  train: <><rect x="4" y="2" width="16" height="17" rx="4"/><path d="M7 6h10v6H7zM8 19l-2 3m10-3 2 3M8 15h.5m7 0h.5"/></>,
+-  copy: <><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></>,
+-  plus: <path d="M5 12h14M12 5v14"/>, minus: <path d="M5 12h14"/>,
+-  fit: <path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>,
+-  close: <path d="M5 5l14 14M5 19 19 5"/>,
+-  check: <path d="m4 12 5 5L20 6"/>, walk: <><circle cx="14" cy="4" r="2"/><path d="m7 21 4-7 4 3 2 5M5 13l2-4 5-2-1 7m2-6 3 4h4"/></>,
+-  album: <><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m3 17 5-4 3 3 5-6 5 6"/></>,
+-  home: <><path d="m2 11 10-9 10 9M5 9v12h14V9M10 21v-7h4v7"/></>,
+-  eat: <path d="M3 3v5a4 4 0 0 0 8 0V3M7 3v18M20 3c-4 0-5 6-5 10h5m0-10v18"/>,
+-  key: <><circle cx="8" cy="15" r="5"/><path d="M12 12 21 3m-4 4 3 3M7 16h.1"/></>,
+-  dice: <><rect x="3" y="3" width="18" height="18" rx="4"/><path strokeWidth="3" d="M8 8h.1m7.9 0h.1M12 12h.1M8 16h.1m7.9 0h.1"/></>,
+-  search: <><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></>,
+-  refresh: <><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></>,
+-};
+-export type IconName = keyof typeof paths;
+-export function Icon({ name, size = 19 }: { name: IconName; size?: number }) {
+-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
+-}
+-export function External({ href, children, className = "trip-link" }: { href: string; children: ReactNode; className?: string }) {
+-  return <a href={href} target="_blank" rel="noreferrer" className={className}>{children}<Icon name="out" size={15}/></a>;
+-}
+diff --git a/app/trip-map.tsx b/app/trip-map.tsx
+deleted file mode 100644
+index dd2d248..0000000
+--- a/app/trip-map.tsx
++++ /dev/null
+@@ -1,108 +0,0 @@
+-"use client";
+-import { useRef, useState, type PointerEvent } from "react";
+-import district from "@/lib/district-map.json";
+-import rail from "@/lib/metro-map.json";
+-import { accommodation, directions, teams, teamKeys, venues } from "@/lib/trip-plan";
+-import type { Stay, TripMap } from "@/lib/outing-types";
+-import { Icon, External } from "./trip-icons";
+-
+-const blue = "#245bd8", navy = "#172f53";
+-function Route({ d, color, dotted = false }: { d: string; color: string; dotted?: boolean }) {
+-  return <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+-    <path d={d} stroke="white" strokeWidth="12" opacity=".95"/>
+-    <path d={d} stroke={color} strokeWidth="7" strokeDasharray={dotted ? "4 10" : undefined}/>
+-  </g>;
+-}
+-function Marker({ at: [x,y], title, dx, dy, color = navy }: { at: number[]; title: string; dx: number; dy: number; color?: string }) {
+-  const width = 28 + Array.from(title).reduce((a, c) => a + (/[A-Z]/.test(c) ? 16 : c === " " ? 7 : 21.5), 0);
+-  return <g transform={`translate(${x} ${y})`}>
+-    <circle r="11" fill={color} stroke="white" strokeWidth="4"/>
+-    <circle r="3" fill="white"/>
+-    <g transform={`translate(${dx} ${dy})`}><rect x={-width/2} y="-19" width={width} height="38" rx="10" fill={color} stroke="#fff" strokeWidth="2.7"/>
+-      <text fontSize="22" fill="white" fontWeight="800" textAnchor="middle" y="8">{title}</text></g>
+-  </g>;
+-}
+-const modes: [TripMap,string][] = [["metro","출발지 → 중앙역"],["all","중앙역 전체"],["puppet","A팀"],["rabbit","B팀"]];
+-function Geography({ mode, stay }: { mode: TripMap; stay?: Stay }) {
+-  if (mode === "metro") return <>
+-    <image href="/metro.svg" width="640" height={rail.height}/>
+-    <Route d={rail.rail} color={blue}/><Route d={rail.walk} color={navy} dotted/>
+-    <g className="map-place"><text x="176" y="222" transform="rotate(26 176 222)" fill="#3075b4">강</text>
+-      <text x="332" y="314">중앙공원</text><text x="279" y="142" fill={blue}>전철</text></g>
+-    <Marker at={rail.station} title="출발역" dx={49} dy={-37} color={blue}/>
+-    <Marker at={rail.office} title="집합 장소" dx={9} dy={37}/>
+-    <Marker at={rail.midpoint} title="중간역" dx={19} dy={-37} color={blue}/>
+-    <Marker at={rail.destination} title="중앙역" dx={-47} dy={36} color={blue}/>
+-  </>;
+-  const list = teamKeys.filter(key => mode === "all" || key === mode);
+-  return <>
+-    <image href="/district.svg" width="640" height={district.height}/>
+-    <g className="map-place"><text x="142" y="133" transform="rotate(-35 142 133)">북쪽</text>
+-      <text x="207" y="300">서쪽</text><text x="185" y="412" transform="rotate(-31 185 412)">공원길</text>
+-      <text x="467" y="212">중앙역</text><text x="477" y="497">도서관</text>
+-    </g>
+-    <Route d={district.arrival} color={navy} dotted/>
+-    {list.map(key => <g key={key}>
+-      <Route d={district[`${key}Path`]} color={teams[key].color}/>
+-      {stay && <Route d={stay[`${key}Path`]} color={teams[key].color} dotted/>}
+-    </g>)}
+-    <Marker at={district.studio} title="사진관" dx={-86} dy={-13}/>
+-    {list.map(key => <Marker key={key} at={district[key]} title={teams[key].letter + " " + teams[key].name}
+-      dx={key === "puppet" ? 96 : 6} dy={key === "puppet" ? 4 : 40} color={teams[key].color}/>)}
+-    {stay && <Marker at={stay.point} title="숙소" dx={-7} dy={-37} color="#08735f"/>}
+-  </>;
+-}
+-
+-function ZoomMap({ mode, stay }: { mode: TripMap; stay?: Stay }) {
+-  const [zoom, setZoom] = useState(1);
+-  const [offset, setOffset] = useState([0,0]);
+-  const drag = useRef<number[] | null>(null);
+-  const height = mode === "metro" ? rail.height : district.height;
+-  function move(event: PointerEvent<HTMLDivElement>) {
+-    if (!drag.current || zoom === 1 || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+-    const [x, y, ox, oy] = drag.current;
+-    const bound = (n: number, size: number) => Math.max(-size * (zoom-1)/2, Math.min(n, size * (zoom-1)/2));
+-    setOffset([bound(ox + event.clientX-x, event.currentTarget.clientWidth), bound(oy+event.clientY-y, event.currentTarget.clientHeight)]);
+-  }
+-  const resize = (value: number) => { setOffset([0,0]); setZoom(value); };
+-  return <div className="trip-geo">
+-    <div className="trip-map-window" style={{touchAction: zoom === 1 ? "pan-y" : "none", cursor: zoom > 1 ? "grab" : undefined}}
+-      onPointerDown={e => { if (zoom > 1) { e.currentTarget.setPointerCapture(e.pointerId); drag.current = [e.clientX,e.clientY,...offset]; } }}
+-      onPointerMove={move} onLostPointerCapture={() => { drag.current = null; }}>
+-      <svg viewBox={`0 0 640 ${height}`} role="img" aria-label={mode === "metro" ? "집합 장소에서 출발역을 거쳐 중앙역까지 가는 전철 지도" : "중앙역 사진관과 팀별 방탈출 도보 경로 지도"}
+-        style={{transform:`translate(${offset[0]}px,${offset[1]}px) scale(${zoom})`}}>
+-        <Geography mode={mode} stay={stay}/>
+-      </svg>
+-    </div>
+-    <div className="trip-zoom">
+-      <button aria-label="지도 확대" disabled={zoom >= 3} onClick={() => resize(zoom + 1)}><Icon name="plus"/></button>
+-      <button aria-label="지도 축소" disabled={zoom <= 1} onClick={() => resize(zoom - 1)}><Icon name="minus"/></button>
+-      {zoom > 1 && <button aria-label="지도를 원래대로" onClick={() => resize(1)}><Icon name="fit"/></button>}
+-    </div>
+-    <div className="trip-credits">예시 지도 · 실제 이동 경로와 다릅니다.</div>
+-  </div>;
+-}
+-export function TripAtlas({ mode, change, stay }: { mode: TripMap; change: (key: TripMap) => void; stay?: Stay }) {
+-  return <section id="map" className="trip-atlas" aria-labelledby="atlas-title">
+-    <div className="trip-heading"><h2 id="atlas-title"><Icon name="map" size={24}/>이동 지도</h2><span>{mode === "metro" ? "전철 · 2정거장" : "도보 기준"}</span></div>
+-    <div className="trip-map-card">
+-      <div className="trip-modes" role="group" aria-label="지도 구간">
+-        {modes.map(([id,label]) => <button key={id} aria-pressed={mode === id} onClick={() => change(id)}>{label}</button>)}
+-      </div>
+-      <ZoomMap key={mode} mode={mode} stay={stay}/>
+-      <div className="trip-legend"><span><i/>{mode === "metro" ? "전철" : "사진관 → 방탈출"}</span>
+-        {(mode === "metro" || stay) && <span><i/>{mode === "metro" ? "사옥 → 역 도보" : "방탈출 → 숙소"}</span>}</div>
+-      <div className="trip-map-bottom">
+-        {mode === "metro" ? <>
+-          <b>출발역 12:22 → 중앙역 12:34</b>
+-          <p>사옥에서 출발역 3번 출구까지 약 915m. 중앙역 방면 일반열차를 타고 중간역 다음에 내려요.</p>
+-          <div className="trip-links"><External href={directions(venues.office, venues.station)}>역까지 도보</External></div>
+-        </> : teamKeys.filter(key => mode === "all" || mode === key).map(key => <div key={key} className="map-team">
+-          <div><strong style={{color: teams[key].color}}>{teams[key].letter}팀 · {teams[key].name}</strong><span>{teams[key].members}</span></div>
+-          <div className="trip-links"><External href={directions(venues.studio, venues[key])}>매장까지 약 {teams[key].walk}</External>
+-          {stay && <External href={directions(venues[key], accommodation(stay))}>숙소까지 {teams[key].back.split(" · ")[1]}</External>}</div>
+-        </div>)}
+-      </div>
+-    </div>
+-  </section>;
+-}
+diff --git a/app/trip-personal.tsx b/app/trip-personal.tsx
+deleted file mode 100644
+index 7f447f8..0000000
+--- a/app/trip-personal.tsx
++++ /dev/null
+@@ -1,25 +0,0 @@
+-"use client";
+-import { useState, useCallback } from "react";
+-import { MemoryAlbum, type QuestMemoryIntent } from "./memory-album";
+-import { DailyQuestCard } from "./daily-quest-card";
+-import type { PublicState } from "@/lib/shared";
+-
+-export function PersonalSection({state}: {state: PublicState}) {
+-  const [intent, setIntent] = useState<QuestMemoryIntent | null>(null);
+-  const [revision, setRevision] = useState(0);
+-  const close = useCallback(() => setIntent(null), []);
+-  const saved = useCallback(() => setRevision(v => v + 1), []);
+-  if (!state?.viewer?.approved) return null;
+-  return <section className="trip-personal">
+-    <div><b>{state.viewer.name}의 우체국</b><a href="/village">겨울 마을 가기 ↗</a>
+-      <button onClick={async () => {
+-        if (!window.confirm("메일 인증이 종료되어 이 기기에서 다시 로그인할 수 없어요. 로그아웃할까요?")) return;
+-        const response = await fetch("/api/auth/sign-out", { method:"POST", headers:{"Content-Type":"application/json"}, body:"{}" });
+-        if (response.ok) location.reload();
+-      }}>로그아웃</button>
+-    </div>
+-    {Date.parse(state.serverNow) < Date.parse("2026-12-16T00:00:00+09:00") &&
+-      <DailyQuestCard viewerName={state.viewer.name} memoryRevision={revision} onRecordQuest={setIntent}/>}
+-    <MemoryAlbum state={state} questIntent={intent} onQuestIntentClose={close} onQuestSaved={saved}/>
+-  </section>;
+-}
+diff --git a/app/trip.css b/app/trip.css
+deleted file mode 100644
+index 51d9510..0000000
+--- a/app/trip.css
++++ /dev/null
+@@ -1,256 +0,0 @@
+-body:has(.trip){background:#faf9f4}
+-body:has(.trip)::before{display:none}
+-.trip{--navy:#142e51;--blue:#245bce;--red:#d64329;--sub:#53647a;--faint:#dce0e6;--sky:#e9f1ff;max-width:1192px;padding:0 46px;margin:auto;color:var(--navy);font:500 15px/1.65 var(--sans);letter-spacing:-.035em;word-break:keep-all;overflow-wrap:anywhere}
+-.trip :is(h1,h2,h3,p,figure,ol){margin:0}
+-.trip :where(button,a):where(:not(.trip-personal *)){font:inherit;letter-spacing:inherit;text-decoration:none;color:inherit;background:none;padding:0}
+-.trip :is(button,a):focus-visible{outline:3px solid #d96529;outline-offset:3px;border-radius:6px}
+-.trip :is(button,a) svg,.trip svg:not(.train-art){flex-shrink:0}
+-.trip :where(h1,h2,h3,strong,b):where(:not(.trip-personal *)){font-family:var(--sans);color:inherit;font-weight:800}
+-.trip .trip-header,.trip .trip-brand,.trip .add-date,.trip-kicker,.trip-stations,.trip-strip,.trip-strip a,.trip-heading,.trip-heading h2,.trip-heading button,.trip-nav,.trip-nav a,.trip-links,.trip a.trip-link,.trip button.trip-link,.stop-title,.trip-action,.rail-times,.team-block>div:first-child,.trip-hint,.trip-stub,.trip-lock,.trip-error,.trip footer,.trip-personal>div:first-child,.album-ready a{display:flex;align-items:center}
+-.trip-header{justify-content:space-between;height:80px;border-bottom:1px solid #162d512b}
+-.trip .trip-brand{gap:10px;font-size:21px;font-weight:800;letter-spacing:-1.3px}
+-.trip-brand span:first-child{width:35px;height:35px;display:grid;place-items:center;border-radius:11px;background:var(--blue);color:white;transform:rotate(-6deg)}
+-.trip .trip-year{font:800 11px var(--sans);letter-spacing:1.4px;color:var(--blue);border-left:1px solid #bfccdd;padding-left:13px;margin-left:3px}
+-.trip .add-date{font-size:13px;font-weight:700;gap:7px;min-height:40px;padding:0 14px;border:1.3px solid #b9c5d3;border-radius:12px;background:#fffef9}
+-.trip .add-date:hover,.trip .trip-link:hover{background:var(--sky);border-color:#9fb9e9;color:#174eb2}
+-.trip-hero{position:relative;display:grid;grid-template-columns:1fr 1.12fr;align-items:center;gap:6px;padding:33px 0 28px}
+-.trip-copy{padding:5px 0 9px}
+-.trip-kicker{gap:10px;font:800 14px var(--sans);letter-spacing:1.6px;color:var(--blue)}
+-.trip-kicker span{display:block;width:12px;height:12px;box-shadow:inset 0 0 0 3px var(--blue);border-radius:50%}
+-.trip h1{font:800 clamp(46px,5vw,68px)/1.2 var(--sans);letter-spacing:-.085em;margin:14px 0 22px}
+-.trip h1 em{display:block;font-style:normal;color:var(--blue)}
+-.trip-stations{font-size:13px;gap:9px;color:var(--sub);font-weight:600}
+-.trip-stations b{font-size:15px;color:var(--navy)}
+-.trip-stations i{position:relative;width:39px;border-top:2px dotted #82a4d9;margin:0 3px}
+-.trip-stations i:before,.trip-stations i:after{content:"";position:absolute;top:-4px;width:6px;height:6px;background:var(--blue);border-radius:50%}
+-.trip-stations i:before{left:-2px}.trip-stations i:after{right:-2px}
+-.trip-stations span{width:1px;height:13px;background:#ccd1d6;margin:0 4px}
+-.trip-art{min-width:0}
+-.trip .train-art{height:auto;overflow:visible}
+-.trip-strip{border-radius:19px;background:var(--navy);color:white;overflow:hidden;box-shadow:0 4px 0 #142e510d}
+-.trip-strip a{padding:21px 30px;gap:15px;min-height:85px;flex:1;line-height:1.35}
+-.trip-strip a:hover{background:#203e66}
+-.trip-strip a>svg:last-child{margin-left:auto;opacity:.75}
+-.trip-strip .strip-badge{background:#ffd268;color:#1f3656;font-size:12px;font-weight:800;letter-spacing:-.04em;padding:5px 11px;border-radius:99px}
+-.trip-strip a strong{font-size:18px;letter-spacing:-.04em}
+-.trip-strip .strip-reveal{position:relative;flex:.74;gap:12px;padding-left:32px}
+-.strip-reveal:before{content:"";position:absolute;left:0;height:44px;border-left:1px dashed #ffffff6b}
+-.strip-reveal svg:first-child{color:#ffd673}
+-.trip .strip-reveal b{font-size:15px}
+-.trip .strip-reveal strong{margin-left:auto;font-size:23px;letter-spacing:1.7px;color:#ffda7f;font-variant-numeric:tabular-nums}
+-.trip-strip .strip-reveal>svg:last-child{margin-left:2px}
+-.trip .trip-nav{display:none}
+-.trip-columns{display:grid;grid-template-columns:minmax(0,1.13fr) minmax(0,1fr);align-items:start;gap:6%;margin:46px 0 30px}
+-.trip-columns>aside{position:sticky;top:22px;min-width:0}
+-.trip-heading{justify-content:space-between;gap:8px;margin-bottom:21px}
+-.trip-heading h2{font-size:25px;letter-spacing:-.065em;line-height:1.4;gap:9px}
+-.trip-heading h2 svg{color:var(--blue)}
+-.trip-heading>span,.trip-heading>button{font-size:13px;color:var(--sub);font-weight:600;gap:5px}
+-.trip-heading h2 small{color:var(--blue);font-size:16px;letter-spacing:0}
+-.trip-stop{display:grid;grid-template-columns:55px 34px minmax(0,1fr);column-gap:14px;position:relative;scroll-margin-top:20px}
+-.trip-stop:not(:last-child):before{content:"";position:absolute;top:20px;bottom:-17px;left:85px;border-left:2px dashed #ced7e5;z-index:-1}
+-.trip-stop time{padding-top:3px;font-size:17px;font-weight:800;color:#2c4d7f;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+-.stop-icon{border-radius:50%;color:#285dc5;background:#e2ecff;height:34px;display:grid;place-items:center;box-shadow:0 0 0 4px #faf9f4}
+-.stop-detail{padding:2px 0 30px;min-width:0}
+-.trip-stop:not(:first-child) .stop-detail{border-top:1px solid var(--faint);padding-top:22px}
+-.trip-stop:not(:first-child) time,.trip-stop:not(:first-child) .stop-icon{margin-top:20px}
+-.trip .stop-title{gap:9px;flex-wrap:wrap;margin-bottom:7px}
+-.trip .stop-title h3{font-size:19px;letter-spacing:-.055em;line-height:1.55}
+-.stop-title small{color:#576882;font-size:11.5px;font-weight:700;background:#ebedf1;border-radius:7px;padding:2px 8px;white-space:nowrap}
+-.stop-detail>p,.stay-info p,.team-block p,.trip-map-bottom p,.trip-gallery>p{color:var(--sub);line-height:1.8;font-size:14px}
+-.trip .stop-detail p strong{color:#293f60;font-weight:700}
+-.trip-stop.now .stop-icon,.trip-stop.now .stop-title small{background:var(--blue);color:white}
+-.trip-stop.now .stop-title h3,.trip-stop.now time{color:var(--blue)}
+-.trip-stop.stop-6 .stop-icon{background:#ffdb7c;color:#5c451a}
+-.trip .trip-links{flex-wrap:wrap;gap:7px;margin-top:12px}
+-.trip .trip-link{display:inline-flex;align-items:center;gap:5px;border:1px solid #ced8e6;color:#244e88;background:white;min-height:36px;padding:6px 11px;border-radius:9px;font-size:12px;font-weight:700;line-height:1.5}
+-.rail-times{max-width:350px;gap:20px;padding:13px 20px;background:#ebf1fa;border-radius:13px;margin:13px 0}
+-.rail-times span{display:grid;font-size:12px;color:#4e6382;line-height:1.45;text-align:center}
+-.rail-times b{font-size:19px;color:#214e9e;font-variant-numeric:tabular-nums}
+-.rail-times i{flex:1;height:1px;display:flex;align-items:center;justify-content:center;border-top:2px dashed #9ab5dd}
+-.rail-times svg{background:#ebf1fa;color:#245bc1;box-sizing:content-box;padding:0 7px}
+-.shoot-times{display:flex;flex-wrap:wrap;font-size:13px;font-weight:700;color:#2e5692;gap:6px 16px;margin-top:8px}
+-.team-blocks{display:grid;gap:11px;margin-top:14px}
+-.team-block{padding:15px;border:1px solid #d5e0f3;background:#f2f6ff;border-radius:15px}
+-.team-block.rabbit{border-color:#f0d8cb;background:#fff4ec}
+-.team-block>div:first-child{gap:8px;flex-wrap:wrap}
+-.team-block b{color:white;border-radius:7px;width:24px;height:24px;display:grid;place-items:center;font-size:13px}
+-.team-block strong{font-size:16px}
+-.team-block span{font-size:12px;margin-left:auto;font-weight:700}
+-.team-block p{margin-top:6px;font-size:13px}
+-.trip .team-block .trip-links{margin-top:9px}
+-.trip .trip-hint{gap:7px;margin-top:10px;font-size:13px}
+-.stay-info{margin-top:15px;border-left:3px solid #328876;padding:1px 0 1px 15px}
+-.stay-info strong{font-size:15px}.stay-info p{font-size:13px;margin-top:5px}
+-.trip .trip-action{background:var(--blue);padding:12px 16px;width:fit-content;color:white;border-radius:11px;font-size:13px;font-weight:700;gap:9px;margin-top:14px}
+-.trip .trip-books{margin-top:15px;max-width:440px;border-radius:14px;overflow:hidden;background:#162c4b;color:#fff3cc}
+-.trip-books img{width:100%;object-fit:cover;height:auto;display:block}
+-.trip-books figcaption{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:16px;font-size:13px;line-height:1.6;text-align:center}
+-.trip-map-card{border:1px solid #cbd6e3;border-radius:21px;background:#fff;overflow:hidden;box-shadow:0 4px 12px #18355b08}
+-.trip .trip-modes{display:grid;grid-template-columns:1.23fr 1.14fr .75fr .75fr;padding:10px;gap:4px}
+-.trip-modes button{padding:10px 2px;font-size:13px;font-weight:700;border-radius:11px;min-height:40px}
+-.trip-modes button:hover{background:#edf2fa}
+-.trip-modes button[aria-pressed=true]{background:var(--blue);color:white}
+-.trip-modes button:last-child[aria-pressed=true]{background:#c9442b}
+-.trip-geo{position:relative;isolation:isolate;background:#e8ecf0;border-block:1px solid #e1e6ea}
+-.trip-map-window{overflow:hidden;user-select:none;-webkit-user-select:none}
+-.trip-map-window>svg{width:100%;height:auto;pointer-events:none}
+-.map-place{font-size:19px;letter-spacing:-.6px;font-weight:700;fill:#627996;paint-order:stroke;stroke:#ffffffbf;stroke-width:5;stroke-linejoin:round}
+-.trip-zoom{position:absolute;left:11px;top:11px;display:grid;border-radius:11px;background:white;box-shadow:0 2px 7px #142e5130;overflow:hidden}
+-.trip .trip-zoom button{width:36px;height:36px;display:grid;place-items:center;cursor:pointer}
+-.trip-zoom button+button{border-top:1px solid #d5dfe9}
+-.trip .trip-zoom button:disabled{cursor:default;opacity:.35}
+-.trip-credits{position:absolute;bottom:0;left:0;font-size:9px;background:#ffffffed;padding:2px 5px;color:#3b5369;line-height:1.35;letter-spacing:0}
+-.trip-credits a{text-decoration:underline}
+-.trip-legend{display:flex;align-items:center;gap:17px;padding:13px 19px;font-size:12px;color:var(--sub);font-weight:600;border-bottom:1px solid #e5e8ee}
+-.trip-legend span{display:flex;align-items:center;gap:6px}
+-.trip-legend i{display:inline-block;width:23px;border-top:3px solid var(--blue)}
+-.trip-legend span+span i{border-top-style:dotted}
+-.trip-map-bottom{padding:17px 20px 19px}
+-.trip-map-bottom p{font-size:13px;margin-top:5px}
+-.map-team+ .map-team{border-top:1px dashed #d7dfe9;margin-top:15px;padding-top:14px}
+-.map-team>div:first-child{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+-.map-team>div span{font-size:13px;color:var(--sub)}
+-.trip .map-team .trip-links{margin-top:8px}
+-.trip-stub{padding:17px 21px;gap:15px;border:1px dashed #cec3a3;border-radius:18px;background:#fff5d9;margin-top:18px}
+-.trip-stub div{display:grid;line-height:1.6}
+-.trip-stub small,.trip-lock small{font-size:10px;font-weight:800;letter-spacing:1.8px}
+-.trip-stub a{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;margin-left:auto;background:white}
+-.trip .trip-lock{gap:24px;padding:44px 40px;background:#e7efff;border:1px dashed #9fb7e1;border-radius:20px}
+-.trip-lock h2{font-size:26px;letter-spacing:-.065em;margin:4px 0}
+-.trip-lock p{font-size:14px;color:#445979}
+-.trip-lock small{color:#2453ac}
+-.trip-lock strong,.trip-lock button{margin-left:auto;color:var(--blue);font-size:23px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:1px;white-space:nowrap}
+-.lock-graphic{position:relative;color:#2855a4;transform:rotate(-8deg)}
+-.lock-graphic span{position:absolute;bottom:-4px;right:-9px;border-radius:50%;padding:7px;background:#ffd267;color:var(--navy)}
+-.trip-error,.album-ready a{justify-content:center;gap:10px;padding:16px;margin:15px 0;background:#fff1db;color:#8c3c23;border-radius:14px}
+-.trip-error button{text-decoration:underline}
+-.trip .album-ready a{background:#dff3e9;color:#08634a;padding:15px;margin:18px 0;font-weight:800}
+-.trip footer{margin-top:52px;border-top:1px solid #cad1db;padding:25px 0 42px;justify-content:space-between;font-size:13px;color:var(--sub)}
+-.trip-personal{margin-top:40px}
+-.trip-personal>div:first-child{padding:20px 0;gap:20px;border-top:1px solid #ccd7e3}
+-.trip-personal>div:first-child a{margin-left:auto;color:var(--blue)}
+-.trip-personal>div:first-child button{font-size:13px}
+-.trip .trip-gallery{border-top:2px solid #224881;padding-top:36px}
+-.trip-gallery .trip-heading{margin-bottom:12px}
+-.trip-pairs,.trip-photos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:20px 0 42px}
+-.trip .trip-pairs button{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:22px 24px;background:#e6efff;color:#1c499b;border-radius:14px;font-size:19px;font-weight:800}
+-.trip .trip-pairs button[aria-pressed=true]{color:white;background:var(--blue)}
+-.trip .trip-photos button{display:flex;flex-direction:column;align-items:flex-start;padding:14px 14px 22px;background:white;box-shadow:0 3px 10px #18294411;border:1px solid #e4e2dc;border-radius:5px;text-align:left;transition:transform .2s}
+-.trip .trip-photos button:hover{transform:translateY(-3px)}
+-.trip-photos :is(img,.trip-post){width:100%;aspect-ratio:1.2;object-fit:cover;border-radius:2px;background:#eef2fa}
+-.trip-photos small,.trip-dialog small{margin:14px 0 6px;color:var(--sub);font-size:12px}
+-.trip-photos b{font-size:17px}
+-.trip-photos button>span{margin-top:6px;font-size:14px;line-height:1.6;color:var(--sub);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+-.trip-post{display:grid;place-items:center;align-content:center;gap:8px;background:#eef2fa;min-height:115px}
+-.trip-dialog{color:var(--navy);border:0;padding:0;border-radius:18px;width:min(660px,93vw);background:white;max-height:94dvh;overscroll-behavior:contain}
+-.trip-dialog::backdrop{background:#081931d6}
+-.trip-dialog-head,.trip-dialog-nav{display:flex;align-items:center;justify-content:space-between;padding:10px 18px;gap:12px;background:white;position:sticky;z-index:1}
+-.trip-dialog-head{top:0}.trip-dialog-nav{bottom:0;border-top:1px solid #e3e7ee}
+-.trip-dialog-head span{margin-left:auto;font-size:13px}
+-.trip-dialog :is(.trip-dialog-head,.trip-dialog-nav) button{display:flex;align-items:center;gap:7px;min-height:40px;padding:0 7px;font-size:14px;font-weight:700}
+-.trip-dialog-content img{width:100%;height:auto;max-height:56dvh;display:block;object-fit:contain;background:#f5f5f4}
+-.trip-dialog-content article{padding:17px 22px 23px}
+-.trip-dialog-content h3{font-size:22px;margin:4px 0}
+-.trip-dialog-content b{font-size:13px;color:var(--blue)}
+-.trip-dialog-content p{white-space:pre-wrap;margin-top:10px;line-height:1.8}
+-@media(max-height:840px) and (min-width:901px){.trip-stub{display:none}.trip-columns>aside{top:12px}}
+-@media(max-height:710px){.trip-columns>aside{position:static}}
+-@media(max-width:1050px){.trip{padding:0 32px}.trip-columns{gap:4%}.trip-strip a{padding:17px 23px;gap:11px;min-height:74px}.trip-strip .strip-reveal{padding-left:22px;flex:.9}.trip-stations{font-size:12px;gap:7px}.trip-stations i{width:30px}.team-block>div:first-child span{width:100%}.trip-map-bottom{padding:15px}.trip-stop{grid-template-columns:50px 32px minmax(0,1fr);gap:11px}.trip-stop:not(:last-child):before{left:76px}.trip-stop time{font-size:16px}.stop-icon{height:32px}}
+-@media(max-width:900px){
+-  .trip{max-width:730px;padding:0 24px}
+-  .trip-header{height:67px}
+-  .trip-columns{display:flex;flex-direction:column;gap:22px;margin:28px 0 36px}
+-  .trip-columns>aside{position:static;width:100%}.trip-schedule{width:100%}
+-  .trip-stub{display:none}.trip-stations{flex-wrap:wrap}.trip-stations span{width:100%;height:0}
+-  .trip-hero{grid-template-columns:1fr 1.25fr;padding:18px 0}
+-  .trip h1{font-size:43px;margin:9px 0 15px}
+-  .trip-kicker{font-size:12px}.trip-stations{line-height:1.2;gap:5px}.trip-stations i{margin:0 6px}
+-  .trip-strip a{padding:15px 17px;min-height:68px;gap:10px}
+-  .trip-strip a strong{font-size:15px}.trip-strip .strip-reveal{gap:8px;padding-left:18px}
+-  .trip-strip .strip-reveal strong{font-size:17px;letter-spacing:1px}.trip .strip-reveal b{font-size:14px}
+-  .trip .trip-nav{display:flex;justify-content:space-around;position:sticky;top:0;z-index:4;border-bottom:1px solid #d2d9e2;background:#faf9f4f7;padding:3px 0;margin-top:11px}
+-  .trip-nav a{flex:1;justify-content:center;gap:6px;font-size:14px;font-weight:700;min-height:47px;color:#264669}
+-  .trip-nav a:active{color:var(--blue);background:#e8eef8;border-radius:10px}
+-  .trip :is(.trip-atlas,.trip-stop,.trip-schedule,.trip-lock,.trip-gallery){scroll-margin-top:56px}
+-  .trip .trip-lock{padding:25px;gap:17px;flex-wrap:wrap}.lock-graphic{display:none}
+-  .trip-lock strong{margin:0}.trip .team-block>div:first-child span{width:auto}
+-  .trip-pairs,.trip-photos{grid-template-columns:repeat(2,minmax(0,1fr))}
+-  .trip-zoom button{width:40px;height:40px}
+-}
+-@media(max-width:630px){
+-  .trip{padding:0 19px}
+-  .trip-header{height:61px}
+-  .trip .trip-brand{font-size:18px;gap:8px}.trip-brand span:first-child{width:31px;height:31px;border-radius:9px}
+-  .trip-brand span:first-child svg{width:20px;height:20px}
+-  .trip .trip-year{font-size:9px;letter-spacing:1px;padding-left:9px;margin-left:1px}
+-  .trip .add-date{font-size:12px;min-height:36px;padding:0 10px;border-radius:10px;gap:5px}
+-  .trip-hero{display:flex;flex-direction:column;gap:0;align-items:center;padding:27px 0 12px}
+-  .trip-copy{padding:0;text-align:center}
+-  .trip-kicker{justify-content:center;font-size:12px;letter-spacing:1.25px;gap:7px}.trip-kicker span{width:9px;height:9px;box-shadow:inset 0 0 0 2px var(--blue)}
+-  .trip h1{font-size:clamp(30px,8.6vw,45px);line-height:1.23;letter-spacing:-.078em;margin:10px 0 11px}
+-  .trip h1 em{display:inline}
+-  .trip-stations{justify-content:center;gap:6px;font-size:11.5px;line-height:1.6}
+-  .trip-stations span{height:11px;width:1px;margin:0 3px}.trip-stations b{font-size:12px}.trip-stations i{width:19px;margin:0 2px}
+-  .trip-art{width:min(100%,415px);margin-top:6px}
+-  .trip-strip{flex-direction:column;align-items:stretch;border-radius:16px;padding:0 17px}
+-  .trip-strip a,.trip-strip .strip-reveal{padding:11px 0;min-height:54px;gap:11px}
+-  .trip .strip-reveal strong{font-size:18px}
+-  .strip-reveal:before{display:none}
+-  .trip-strip .strip-reveal{border-top:1px dashed #ffffff45}
+-  .trip-strip .strip-reveal svg:first-child{margin-left:3px}
+-  .trip-strip .strip-badge{font-size:11px;padding:5px 8px}
+-  .trip-strip a strong{font-size:15px}.trip-strip a:hover{background:none}
+-  .trip .trip-nav{margin-top:7px;padding:2px 0}.trip-nav a{font-size:13px;gap:5px;min-height:46px}
+-  .trip-columns{margin-top:24px}.trip-heading{margin-bottom:18px}
+-  .trip-heading h2{font-size:22px;gap:7px}.trip-heading h2 svg{width:22px}
+-  .trip-heading>span{font-size:12px}
+-  .trip-stop{grid-template-columns:43px 27px minmax(0,1fr);gap:9px}
+-  .stop-icon{height:27px;box-shadow:0 0 0 3px #faf9f4}.stop-icon svg{width:15px}
+-  .trip-stop time{font-size:14px;padding-top:2px;letter-spacing:-.035em}
+-  .trip-stop:not(:last-child):before{left:65px}
+-  .stop-detail{padding:0 0 22px}.trip-stop:not(:first-child) .stop-detail{padding-top:18px}
+-  .trip-stop:not(:first-child) time,.trip-stop:not(:first-child) .stop-icon{margin-top:18px}
+-  .trip .stop-title{gap:6px;margin-bottom:5px}.trip .stop-title h3{font-size:17px}.stop-title small{font-size:10.5px;padding:2px 6px}
+-  .trip .stop-detail p{font-size:13px;line-height:1.75}
+-  .trip .trip-links{gap:6px;margin-top:10px}
+-  .trip .trip-link{padding:8px 9px;min-height:39px;font-size:12px}
+-  .rail-times{padding:11px 14px;gap:12px}.rail-times b{font-size:17px}
+-  .shoot-times{gap:3px 9px;font-size:12px}
+-  .team-block{padding:12px}.trip .team-block>div:first-child span{width:100%}
+-  .team-block strong{font-size:15px}.trip .team-block .trip-link{font-size:11.5px;padding:7px 8px}
+-  .trip .stop-4 .team-blocks,.trip .stop-9 .trip-books,.trip .stop-5 .stay-info{margin-left:-83px}
+-  .trip .stop-4 .team-blocks,.trip .stop-5 .stay-info{padding-top:2px}
+-  .trip .team-blocks{border-radius:16px;background:#faf9f4}
+-  .trip .team-block>div:first-child span{width:auto}
+-  .trip .trip-books{max-width:none}.trip-books figcaption{padding:12px;gap:12px;font-size:12px}
+-  .trip .stay-info{background:#f2f6fc;border:1px solid #d7e1ec;border-radius:14px;padding:16px!important}
+-  .trip .stay-info strong{font-size:14px}
+-  .trip .trip-modes{padding:8px;gap:3px}.trip .trip-modes button{font-size:12px}
+-  .trip-map-card{border-radius:16px}.trip-legend{font-size:11px;gap:13px;padding:11px 13px}
+-  .trip .trip-lock{padding:23px;display:block}
+-  .trip-lock h2{font-size:22px}.trip-lock p{font-size:13px}
+-  .trip-lock strong,.trip-lock button{display:block;font-size:21px;margin:10px 0 0}
+-  .trip .trip-pairs button{padding:15px 12px;font-size:16px;gap:6px}
+-  .trip-pairs,.trip-photos{gap:10px;margin:16px 0 26px}.trip .trip-photos button{padding:8px 8px 14px}
+-  .trip-photos small{font-size:10px;line-height:1.5}.trip-photos b{font-size:15px}
+-  .trip-photos button>span{font-size:12px}.trip footer{margin-top:28px;font-size:12px}
+-}
+-@media(max-width:365px){
+-  .trip{padding:0 14px}.trip-stations{font-size:10px;gap:4px}.trip .trip-year{display:none}
+-  .trip-nav a{font-size:12px;gap:4px}.trip .stop-title h3{font-size:16px}
+-  .trip-stop{gap:7px}.trip-stop:not(:last-child):before{left:62px}
+-  .trip .stop-4 .team-blocks,.trip .stop-9 .trip-books,.trip .stop-5 .stay-info{margin-left:-77px}
+-}
+-
+-.trip .trip-error button{white-space:nowrap}
+-.trip .trip-nav{background:#faf9f4}
+-.trip .trip-credits{line-height:1.2}
+-.trip .trip-links a:active,.trip .trip-links button:active{background:#e2edff}
+-.trip b, .trip h2, .trip h3{word-break:keep-all}
+-@media(max-width:365px){.trip .strip-reveal b{font-size:12px}.trip .strip-reveal strong{font-size:16px}.trip .trip-strip a{gap:6px}.trip .strip-reveal svg:first-child{margin-left:0}}
+-
+-.trip .trip-personal>div:first-child button{padding:8px 12px;border-radius:9px;color:var(--navy);background:#e4edf8}
+-.trip .trip-personal>div:first-child{flex-wrap:wrap;gap:10px}
+-.trip h1 em{word-spacing:.015em}
+-@media(max-width:630px){.trip h1 em{margin-left:.07em}.trip .trip-strip .strip-reveal b{letter-spacing:-.045em}}
+diff --git a/app/trip.ics/route.ts b/app/trip.ics/route.ts
+deleted file mode 100644
+index 4435dc7..0000000
+--- a/app/trip.ics/route.ts
++++ /dev/null
+@@ -1,28 +0,0 @@
+-import { plan, tripTime } from "@/lib/trip-plan";
+-
+-const stamp = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(".000", "");
+-function fold(line: string) {
+-  let result = "", length = 0;
+-  for (const char of line) {
+-    const size = Buffer.byteLength(char);
+-    if (length + size > 74) { result += "\r\n "; length = 1; }
+-    result += char;
+-    length += size;
+-  }
+-  return result;
+-}
+-
+-export function GET() {
+-  const out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Ensemble//Winter Day//KO", "CALSCALE:GREGORIAN",
+-    "X-WR-CALNAME:우리 밴드 겨울 단합회", "X-WR-TIMEZONE:Asia/Seoul"];
+-  plan.forEach(([time, name, desc], i) => {
+-    out.push("BEGIN:VEVENT", `UID:20261216-${i}@example.invalid`, "DTSTAMP:20261215T080000Z",
+-      "DTSTART:" + stamp(tripTime(time)),
+-      ...(plan[i + 1] ? ["DTEND:" + stamp(tripTime(plan[i + 1][0]))] : []),
+-      "SUMMARY:우리 밴드 · " + name, "DESCRIPTION:" + desc.replace(/,/g, "\\,"), "END:VEVENT");
+-  });
+-  out.push("END:VCALENDAR");
+-  return new Response(out.map(fold).join("\r\n") + "\r\n", { headers: {
+-    "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'attachment; filename="ensemble-1216.ics"',
+-  } });
+-}
+diff --git a/app/village-invitation.tsx b/app/village-invitation.tsx
+index 8a5d5b4..25191a2 100644
+--- a/app/village-invitation.tsx
++++ b/app/village-invitation.tsx
+@@ -17,7 +17,7 @@ function LittleVillage() {
+ export function VillageInvitation({ ready }: { ready: boolean }) {
+   return <section className="village-invitation" aria-labelledby="village-invitation-title">
+     <LittleVillage/>
+-    <div className="village-invitation-copy"><span className="eyebrow">A LITTLE PLACE FOR OUR SIX</span><h2 id="village-invitation-title">편지 사이에, 잠깐 만나.</h2><p>치이카와·우사기와 인사하고, 친구들과 별을 주워요.<br/>꽃밭과 코코아 가게가 있는 우리의 작은 마을.</p><span className="village-invitation-note">{ready ? "마니또 상대가 정해지기 전에도 들어갈 수 있어요." : "기존에 로그인한 기기에서 입장할 수 있어요."}</span></div>
+-    <a className="village-invitation-link" href={ready ? "/village" : "/"}>{ready ? "겨울 마을 들어가기" : "일정으로 돌아가기"}<span aria-hidden="true">↗</span></a>
++    <div className="village-invitation-copy"><span className="eyebrow">A LITTLE PLACE FOR OUR SIX</span><h2 id="village-invitation-title">편지 사이에, 잠깐 만나.</h2><p>치이카와·우사기와 인사하고, 친구들과 별을 주워요.<br/>꽃밭과 코코아 가게가 있는 우리의 작은 마을.</p><span className="village-invitation-note">{ready ? "마니또 상대가 정해지기 전에도 들어갈 수 있어요." : "본인 메일로 인증하고 참여를 마치면 입장할 수 있어요."}</span></div>
++    <a className="village-invitation-link" href={ready ? "/village" : "#invitation"}>{ready ? "겨울 마을 들어가기" : "로그인하고 마을 가기"}<span aria-hidden="true">↗</span></a>
+   </section>;
+ }
+diff --git a/app/village/page.tsx b/app/village/page.tsx
+index 333becd..314f2f4 100644
+--- a/app/village/page.tsx
++++ b/app/village/page.tsx
+@@ -25,5 +25,5 @@ export default function VillagePage() {
+ 
+   if (!expired && state?.configured && state.viewer?.approved) return <VillageClient key={state.viewer.name} name={state.viewer.name} onSessionLost={() => { setExpired(true); setState(null); }}/>;
+ 
+-  return <div className="village-gate-shell"><a className="village-home-link" href="/">← 단합회 일정</a><main className="village-gate"><span className="village-gate-art" aria-hidden="true">⌂<span>✳</span></span><span className="eyebrow">A LITTLE PLACE FOR OUR SIX</span><h1>{loading ? "마을의 문을 열고 있어요." : expired ? "초대장을 다시 확인할게요." : "우리의 작은 겨울 마을"}</h1><p>{loading ? "따뜻하게 입고, 잠시만 기다려 주세요." : error ? error : expired ? "마을 이용 시간이 끝났어요. 단톡방 링크로 단합회 일정을 확인해 주세요." : state && !state.configured ? "우체국에서 초대장을 준비하고 있어요. 곧 함께 걸어요." : "마을은 기존에 로그인한 기기에서 이용할 수 있어요. 새 단합회 링크로 일정과 마니또 앨범을 만나 보세요."}</p>{loading ? <span className="village-spinner" role="status" aria-label="초대장 확인 중"/> : error ? <button className="village-primary" onClick={() => setAttempt((value) => value + 1)}>다시 확인하기</button> : <a className="village-primary" href="/">단합회 일정으로 가기 <span aria-hidden="true">↗</span></a>}<span className="village-gate-foot">가람 · 나래 · 다온 · 라온 · 마루 · 바다</span></main></div>;
++  return <div className="village-gate-shell"><a className="village-home-link" href="/">← 마니또 우체국</a><main className="village-gate"><span className="village-gate-art" aria-hidden="true">⌂<span>✳</span></span><span className="eyebrow">A LITTLE PLACE FOR OUR SIX</span><h1>{loading ? "마을의 문을 열고 있어요." : expired ? "초대장을 다시 확인할게요." : "우리의 작은 겨울 마을"}</h1><p>{loading ? "따뜻하게 입고, 잠시만 기다려 주세요." : error ? error : expired ? "로그인 시간이 끝났어요. 우체국에서 본인 확인 후 다시 만나요." : state && !state.configured ? "우체국에서 초대장을 준비하고 있어요. 곧 함께 걸어요." : "우체국에서 메일 인증을 마치면 들어올 수 있어요. 마니또 배정 전에도 친구들과 만나고 이야기할 수 있어요."}</p>{loading ? <span className="village-spinner" role="status" aria-label="초대장 확인 중"/> : error ? <button className="village-primary" onClick={() => setAttempt((value) => value + 1)}>다시 확인하기</button> : <a className="village-primary" href="/">내 초대장으로 가기 <span aria-hidden="true">↗</span></a>}<span className="village-gate-foot">가람 · 나래 · 다온 · 라온 · 마루 · 바다</span></main></div>;
+ }
+diff --git a/app/winter-train.tsx b/app/winter-train.tsx
+deleted file mode 100644
+index 008d009..0000000
+--- a/app/winter-train.tsx
++++ /dev/null
+@@ -1,178 +0,0 @@
+-const ink = "#152f53";
+-const paper = "#fff9e8";
+-const blue = "#2662db";
+-const red = "#f05443";
+-const gold = "#ffbd37";
+-
+-function Spark({ x, y, size = 1, color = gold }: { x: number; y: number; size?: number; color?: string }) {
+-  return <path transform={`translate(${x} ${y}) scale(${size})`} d="M0-12Q1-2 9 0Q1 2 0 12Q-1 2-9 0Q-1-2 0-12Z" fill={color} />;
+-}
+-
+-function Spruce({ x, y, size }: { x: number; y: number; size: number }) {
+-  return <g transform={`translate(${x} ${y}) scale(${size})`} stroke={ink} strokeWidth="3">
+-    <path d="M-3 0V-22H4L5 0Z" fill="#a86542" />
+-    <path d="M0-101L-17-71L-10-72L-23-48L-15-49L-30-18Q1-10 30-19L15-48L23-48L10-73L17-71Z" fill="#1e817b" />
+-    <path d="M0-101L-17-71Q-11-68-6-73Q1-66 7-73Q10-70 17-71Z" fill="#f7fdff" />
+-    <path d="M-22-48Q-16-42-10-48Q-3-40 3-47Q14-39 22-48M-27-19Q-16-12-6-19Q4-11 13-19Q20-14 27-19" stroke="#c0e6ed" strokeWidth="5" fill="none" />
+-  </g>;
+-}
+-
+-function Skyline() {
+-  return <>
+-    <g fill="#e3f3ff" stroke="#91bde6" strokeWidth="2.5">
+-      <path d="M80 91Q64 89 69 76Q72 67 86 69C87 43 126 39 134 63Q152 54 158 74Q176 76 171 89Z" />
+-      <path d="M487 74C478 67 486 54 496 56Q498 40 513 44C516 15 556 16 561 43Q586 37 590 61C610 57 616 73 606 75Z" />
+-    </g>
+-    <circle cx="346" cy="76" r="40" fill="#ffcf60" />
+-    <path d="M288 83H368M339 95H396M284 71H316" stroke={paper} strokeWidth="5" />
+-    <path d="M32 196Q54 149 104 132Q137 110 176 135Q267 64 339 111Q406 60 472 90Q499 96 524 121Q603 114 650 225L650 242H38Z" fill="#d2ebf9" />
+-    <g transform="translate(432 0)" stroke="#467aa9" strokeWidth="2.3">
+-      <path d="M-5 91L-3 51H4L7 91Z" fill="#faf5e2" />
+-      <path d="M-11 58L-14 45H14L11 58Z" fill="#81baea" />
+-      <path d="M-17 45H17M-9 40H10M-4 45L-3 28H3L5 45" fill={paper} />
+-      <path d="M1 28V5" stroke="#ec6551" strokeWidth="3.3" />
+-      <path d="M-2 19H4M-3 27H5" stroke="#ec6551" />
+-      <path d="M-12 50H12M-9 55H9" stroke="#f8fbf3" strokeWidth="2.4" />
+-    </g>
+-    <path d="M320 140Q369 86 404 86Q432 74 457 84Q482 71 539 134L578 176Z" fill="#afd7ed" />
+-    <g fill="#9ec9ec">
+-      <path d="M71 184V127H87V112H99V135H123V104H148V124H163V85H178V76H186V85H195V135H211V104H234V128H264V114H292V186Z" />
+-      <path d="M319 151V108H335V97H347V108H366V120H383V100H395V114H423V99H439V120H450V108H469V97H490V120H503V88H520V82H528V88H535V135H547V107H568V140H579V117H597V156H613V205H338Z" />
+-    </g>
+-    <path d="M172 94V124M180 94V124M188 94V124M135 112V136M511 95V134M519 95V134M527 95V134M553 115V141M561 115V141" stroke="#dff2fb" strokeWidth="3.8" strokeDasharray="4 6" />
+-    <path d="M30 246Q80 222 127 236L543 221Q609 205 657 241Q584 254 351 248Q107 276 30 246Z" fill="#e1f3ff" />
+-    <Spruce x={36} y={244} size={0.8} /><Spruce x={72} y={246} size={1.04} />
+-    <Spruce x={608} y={232} size={1.17} /><Spruce x={645} y={233} size={0.76} />
+-    <Spark x={208} y={33} size={1.2} /><Spark x={61} y={120} size={0.86} color={blue} />
+-    <Spark x={630} y={96} size={1.18} /><Spark x={465} y={38} size={0.69} color="#55a1de" />
+-    <Spark x={125} y={28} size={0.58} color="#55a1de" /><Spark x={388} y={43} size={0.54} color="#55a1de" />
+-    <g stroke="#78b9eb" strokeWidth="3" fill="none">
+-      <path d="M237 56v19m-8-15l16 11m-16 0l16-11M579 92v14m-6-11l12 8m-12 0l12-8" />
+-    </g>
+-    <g fill="#82bee9">
+-      {[[47,87],[164,44],[285,25],[468,65],[606,32],[642,129],[41,145],[111,104],[259,49],[398,67],[193,67],[288,63]].map(([x,y]) => <circle key={x} cx={x} cy={y} r="2.4" />)}
+-    </g>
+-  </>;
+-}
+-
+-function Cheeks({ x = 17, y = 5 }: { x?: number; y?: number }) {
+-  return <g fill="#ff9880" stroke="none"><ellipse cx={-x} cy={y} rx="4.4" ry="2.7" /><ellipse cx={x} cy={y} rx="4.4" ry="2.7" /></g>;
+-}
+-
+-function Passenger({ index }: { index: number }) {
+-  switch (index) {
+-    case 0:
+-      return <>
+-        <path fill="#c9814c" d="M-21-12C-39-23-17-37-11-21Q0-25 10-21C20-35 36-20 22-11C30 3 23 20 0 20C-24 20-29 4-21-12Z" />
+-        <path d="M-21-21l3 2M18-18l3-2" stroke="#8a4c35" />
+-        <ellipse cx="1" cy="6" rx="10" ry="8" fill="#ffdfae" stroke="none" />
+-        <path d="M-11-4v2M12-4v2M-1 3h4" strokeWidth="4.4" />
+-        <path d="M1 5v2m-4 1q4 3 8-1" fill="none" strokeWidth="2" /><Cheeks />
+-      </>;
+-    case 1:
+-      return <>
+-        <path fill={paper} d="M-14-13C-31-37-12-52-5-16L4-16C4-54 26-40 14-13C35 1 23 21 0 20C-25 21-32-1-14-13Z" />
+-        <path d="M-15-29l4 9M13-31l-2 10" stroke="#f8a392" strokeWidth="3.7" />
+-        <path d="M-11 0v1M10 0v1" strokeWidth="4.2" />
+-        <path d="M-3 5q3 5 6 0M-3 9l3-2 3 2" strokeWidth="2" fill="none" />
+-        <Cheeks x={16} y={7} />
+-      </>;
+-    case 2:
+-      return <>
+-        <path d="M-24-3L-24-25L-10-17Q-2-20 9-17L23-25L24-4C33 24-34 28-24-3Z" fill="#ffb250" />
+-        <path d="M-18-14v-3l4 3M18-14v-3l-4 3" fill="#e56f51" stroke="#e56f51" />
+-        <path d="M-7-15l2 5M1-16v7M8-15l-1 4M-22-1l5 2M22-1l-5 2" stroke="#c76b34" strokeWidth="3.8" />
+-        <path d="M-12 0q4-6 8 0M6-1q4-6 8-1M-4 6q3 4 5-1q3 4 5 0" strokeWidth="2.4" fill="none" />
+-        <path d="M0 3h2" strokeWidth="3" /><Cheeks x={15} y={6} />
+-      </>;
+-    case 3:
+-      return <>
+-        <path d="M-17-13C-29-13-33-2-29 3Q-33 15-22 14Q-18 14-15 9M16-14C28-14 32-6 29 0Q33 14 23 13Q17 14 15 7" fill="#263349" />
+-        <path d="M-21-4Q-29-17-19-20Q-18-29-8-26Q0-34 7-26Q18-30 20-19Q29-15 21-4C25 22-23 24-21-4Z" fill="#394252" />
+-        <path d="M-15-18q2-5 7-3M0-23q4-3 7 1M12-16q4-3 6 2" stroke="#697486" fill="none" strokeWidth="2.6" />
+-        <path d="M-11-4v2M11-4v2" strokeWidth="5" stroke="#0d1b2b" />
+-        <path d="M-11-5h.6M11-5h.6" strokeWidth="2.1" stroke="#fff" />
+-        <path d="M-13 7Q-13 1-7 1Q-1-3 5 1Q12-1 13 7Q14 12 9 13Q3 20-3 15Q-12 17-13 7Z" fill="#a5abb2" strokeWidth="1.5" />
+-        <path d="M-4 9v3q4 8 8 0V9" fill="#ff9e99" strokeWidth="1.7" />
+-        <path d="M-2 4h4" strokeWidth="5" /><path d="M-5 8q3 3 5-1q2 3 5 1" fill="none" strokeWidth="1.9" />
+-      </>;
+-    case 4:
+-      return <>
+-        <path d="M-23 8C-32-35 25-37 24 4C24 24-22 25-23 8Z" fill="#254178" />
+-        <path d="M-19 6C-20-11-7-17 0-6C11-18 23-3 18 10C14 22-18 21-19 6Z" fill={paper} stroke="none" />
+-        <path d="M-10-1v2M10-1v2" strokeWidth="4.4" /><Cheeks x={14} y={7} />
+-        <path d="M-6 6Q0 0 6 6L0 11Z" fill={gold} strokeWidth="1.8" />
+-        <path d="M-7-22q0-6 3-8M-4-22q1-6 6-7" fill="none" strokeWidth="3.2" />
+-      </>;
+-    default:
+-      return <>
+-        <path d="M-21-6Q-28-14-26-22L-24-28Q-13-27-8-17Q2-20 9-17Q15-27 25-27Q29-16 22-5L27 4Q24 18 0 20Q-21 19-27 6Z" fill="#e88145" />
+-        <path d="M-24 3Q-13 1 0 10Q13 0 24 3Q18 17 0 18Q-20 16-24 3Z" stroke="none" fill="#fff5d5" />
+-        <path d="M-20-21l5 4M21-21l-5 4" stroke="#8d4a36" strokeWidth="3.5" />
+-        <path d="M-15-1q4-6 8 0" strokeWidth="2.6" fill="none" /><path d="M10-3v2M-1 6h3" strokeWidth="4.3" />
+-        <path d="M-3 11q3 3 7-1" fill="none" strokeWidth="2" /><Cheeks x={17} y={4} />
+-      </>;
+-  }
+-}
+-
+-function WindowSeat({ index }: { index: number }) {
+-  const [scarf, coat, paw] = [
+-    [red,"#5c97d7","#d6925f"],["#54b9b0","#fc7c67",paper],["#dd5244","#ffbf3b","#ffb250"],
+-    [gold,"#da6154","#40485a"],["#fa675a","#243e70",paper],["#27a99c","#e58a4b","#ffe1b3"],
+-  ][index];
+-  return <g transform={`translate(${108 + index * 78} 184)`} stroke={ink} strokeWidth="2.9">
+-    <rect x="-34" y="-39" width="68" height="78" rx="13" fill="#c3e6f8" strokeWidth="4" />
+-    <path d="M-31-23Q-31-36-20-36H21Q30-36 31-26Z" stroke="none" fill="#8ac1e6" />
+-    <path d="M-29-12l12-13M19-14l9-10" stroke="#edfaff" strokeWidth="3.6" />
+-    <path d="M-24 36Q-23 14 0 16Q23 16 24 36Z" fill={coat} />
+-    <g transform={`rotate(${[-6,6,-5,5,-5,6][index]})`}>
+-      <path d="M-10 21l-3 11 9 1 4-12" fill={scarf} strokeWidth="2.2" />
+-      <path d="M-18 14Q0 8 19 14Q24 18 19 23Q0 29-18 23Q-25 20-18 14Z" fill={scarf} strokeWidth="2.5" />
+-      <path d="M8 19l-1 5M14 18l-1 5" stroke={paper} strokeWidth="2.4" />
+-      <Passenger index={index} />
+-    </g>
+-    <path d="M-28 38Q0 40 27 38" stroke={ink} fill="none" strokeWidth="4" />
+-    {[0,2,3,5].includes(index) && <path d="M-26 37Q-24 27-16 30Q-10 32-11 38Q-19 42-26 37Z" fill={paw} strokeWidth="2.4" />}
+-    {[0,1,3,4].includes(index) && <path d="M13 38Q11 31 20 30Q28 30 27 37Q20 42 13 38Z" fill={paw} strokeWidth="2.4" />}
+-  </g>;
+-}
+-
+-export function WinterTrain() {
+-  return <svg className="train-art" width="100%" viewBox="0 0 680 325" fill="none" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="서울의 겨울 풍경을 지나 파란 전철을 타고 가는 동물 친구 여섯">
+-    <Skyline />
+-    <g transform="rotate(-3.2 340 195)" stroke={ink} strokeWidth="4">
+-      <path d="M12 288Q122 279 294 281L643 284Q691 294 626 298L107 300Q49 301 12 288Z" fill="#c4e1fa" stroke="none" />
+-      <path d="M35 282H648M90 291H200M535 291H613" strokeWidth="4.5" />
+-      <path d="M216 293H473M37 289H69M635 290H657" stroke="#76a9d9" strokeWidth="3" />
+-      <path d="M105 249L118 273H217L236 255H434L452 273H558L579 248Z" fill="#486481" />
+-      {[134,197,467,534].map(x => <g key={x}>
+-        <circle cx={x} cy="265" r="15.5" fill="#293c5b" />
+-        <circle cx={x} cy="265" r="7.8" fill="#a9d0ea" strokeWidth="3" />
+-      </g>)}
+-      <path d="M232 122L277 96L245 79M229 79H277M265 122L299 96L270 79" strokeWidth="4.5" />
+-      <path d="M104 122v-8q0-5 6-5h56q6 0 6 5v8M412 122v-8q0-5 7-5h44q7 0 7 5v8" fill="#7da5cd" />
+-      <path d="M55 157Q55 120 92 120L541 120Q575 120 592 156L629 221Q644 257 609 260H74Q55 260 55 241Z" fill={blue} strokeWidth="5" />
+-      <path d="M60 163H588L625 228H59Z" fill="#f8f3dd" stroke="none" />
+-      <path d="M59 168H595M59 229H618" stroke="#162e50" strokeWidth="3.3" />
+-      <path d="M60 137Q66 119 97 119H539Q566 119 579 137Z" fill={paper} />
+-      <path d="M71 132Q79 125 99 125H524" stroke="white" strokeWidth="4.5" />
+-      <path d="M62 249H628Q623 257 606 257H74Q64 257 62 249Z" fill="#174ba6" stroke="none" />
+-      <path d="M57 241H540" stroke="#74bafa" strokeWidth="4" />
+-      {Array.from({length:6}, (_,i) => <WindowSeat index={i} key={i} />)}
+-      <path d="M546 146H585L624 214H557Q546 214 546 201Z" fill="#204c84" strokeWidth="4.3" />
+-      <path d="M554 153H578L607 205H560Q554 205 554 198Z" fill="#97d7f6" stroke="none" />
+-      <path d="M557 173L571 158M557 187L578 164" stroke="#e4f6ff" strokeWidth="4.5" />
+-      <path d="M604 205H580L594 189Z" fill="#639ad1" stroke="none" />
+-      <path d="M545 224V249" stroke="#153f8c" strokeWidth="3" />
+-      <path d="M601 232Q598 222 606 222H626Q632 228 632 236H608Q603 236 601 232Z" fill={gold} strokeWidth="3.8" />
+-      <path d="M609 227H620" stroke={paper} strokeWidth="3" />
+-      <path d="M85 243h28M122 243h7" stroke={paper} strokeWidth="3.5" />
+-      <path d="M574 246C572 243 562 238 563 232C564 226 571 226 575 231C580 225 587 227 587 233Q587 238 574 246Z" fill="#ff6856" stroke="#fff6d9" strokeWidth="2.8" />
+-      <path d="M8 217H43M22 229H34M5 243H41M20 260H75" strokeWidth="4.6" />
+-      <path d="M13 209H31M31 270H95M647 236h18M645 226l12-4" stroke="#588fcd" strokeWidth="3.5" />
+-    </g>
+-    <Spark x={648} y={188} size={0.94} />
+-    <Spark x={596} y={292} size={0.8} color={red} />
+-    <Spark x={63} y={286} size={0.7} />
+-  </svg>;
+-}
+diff --git a/lib/adventure-http.ts b/lib/adventure-http.ts
+index 02ad348..8cfb7f7 100644
+--- a/lib/adventure-http.ts
++++ b/lib/adventure-http.ts
+@@ -12,7 +12,7 @@ export async function adventureContext(request: Request, mutation = false) {
+   if (mutation && !isSameOrigin(request, runtime.config.baseURL)) throw new AdventureHttpError(403, "ORIGIN_REJECTED", "허용되지 않은 요청이에요.");
+   const session = await runtime.auth.api.getSession({ headers: request.headers });
+   const person = session?.user.emailVerified ? runtime.config.participants.find((entry) => entry.email === session.user.email.toLowerCase()) : undefined;
+-  if (!person) throw new AdventureHttpError(401, "UNAUTHENTICATED", "기존 로그인 기기에서 이용할 수 있어요.");
++  if (!person) throw new AdventureHttpError(401, "UNAUTHENTICATED", "본인 메일로 로그인한 뒤 모험을 시작해 주세요.");
+   if (request.headers.get("X-Village-Viewer") !== encodeURIComponent(person.name)) throw new AdventureHttpError(403, "VIEWER_CHANGED", "로그인한 사람이 바뀌었어요. 마을을 새로 열어 주세요.");
+   return { person, store: new AdventureStore(runtime.pool, runtime.config.participants) };
+ }
+diff --git a/lib/arrival-map.json b/lib/arrival-map.json
+deleted file mode 100644
+index 23298f6..0000000
+--- a/lib/arrival-map.json
++++ /dev/null
+@@ -1 +0,0 @@
+-{"point": [120, 332], "coords": [127.09, 37.504], "puppetPath": "M280 390 H120 V332", "rabbitPath": "M490 320 H365 V260 H120 V332"}
+diff --git a/lib/daily-quest-http.ts b/lib/daily-quest-http.ts
+index 49371a7..dc8b0ba 100644
+--- a/lib/daily-quest-http.ts
++++ b/lib/daily-quest-http.ts
+@@ -12,7 +12,7 @@ export async function dailyQuestContext(request: Request, mutation = false) {
+   if (mutation && !isSameOrigin(request, runtime.config.baseURL)) throw new DailyQuestHttpError(403, "홈페이지에서 다시 시도해 주세요.");
+   const session = await runtime.auth.api.getSession({ headers: request.headers });
+   const person = session?.user.emailVerified ? runtime.config.participants.find(person => person.email === session.user.email.toLowerCase()) : undefined;
+-  if (!person) throw new DailyQuestHttpError(401, "기존 로그인 기기에서 이용할 수 있어요.");
++  if (!person) throw new DailyQuestHttpError(401, "본인 메일로 로그인한 뒤 미션을 열어 주세요.");
+   if (request.headers.get("X-Daily-Quest-Viewer") !== encodeURIComponent(person.name)) throw new DailyQuestHttpError(403, "로그인한 사람이 바뀌었어요. 초대장을 다시 열어 주세요.");
+   return { store: runtime.store, person };
+ }
+diff --git a/lib/game-store.ts b/lib/game-store.ts
+index f1f119e..3ba82cf 100644
+--- a/lib/game-store.ts
++++ b/lib/game-store.ts
+@@ -33,10 +33,8 @@ interface AssignmentRow {
+ export class GameStore {
+   private readonly participants: ParticipantConfig[];
+   private readonly testClock?: () => Date;
+-  private readonly personalOnly: boolean;
+ 
+-  constructor(private readonly pool: Pool, participants: readonly ParticipantConfig[], options: { testClock?: () => Date; personalOnly?: boolean } = {}) {
+-    this.personalOnly = options.personalOnly ?? false;
++  constructor(private readonly pool: Pool, participants: readonly ParticipantConfig[], options: { testClock?: () => Date } = {}) {
+     this.participants = validateParticipants(participants);
+     if (options.testClock && process.env.NODE_ENV === "production") throw new Error("Test clocks are disabled in production.");
+     this.testClock = options.testClock;
+@@ -147,7 +145,7 @@ export class GameStore {
+       let assignments: Pairing[] = [];
+ 
+       if (joined && event.drawn_at !== null) {
+-        const revealed = !this.personalOnly && currentTime.getTime() >= event.reveal_at.getTime();
++        const revealed = currentTime.getTime() >= event.reveal_at.getTime();
+         // Before reveal this query cannot return anybody else's assignment.
+         const result = await client.query<AssignmentRow>(
+           revealed
+@@ -173,7 +171,6 @@ export class GameStore {
+         currentTime,
+       );
+       await client.query("COMMIT");
+-      if (this.personalOnly) delete state.pairings;
+       return state;
+     } catch (error) {
+       await client.query("ROLLBACK");
+diff --git a/lib/district-map.json b/lib/district-map.json
+deleted file mode 100644
+index a686d51..0000000
+--- a/lib/district-map.json
++++ /dev/null
+@@ -1 +0,0 @@
+-{"width": 640, "height": 512, "studio": [400, 70], "station": [490, 165], "puppet": [280, 390], "rabbit": [490, 320], "arrival": "M490 165 V70 H400", "puppetPath": "M400 70 H280 V390", "rabbitPath": "M400 70 V230 H490 V320"}
+diff --git a/lib/jam-http.ts b/lib/jam-http.ts
+index 03b6ceb..099575e 100644
+--- a/lib/jam-http.ts
++++ b/lib/jam-http.ts
+@@ -12,7 +12,7 @@ export async function jamContext(request: Request, mutation = false) {
+   if (mutation && !isSameOrigin(request, runtime.config.baseURL)) throw new JamHttpError(403, "ORIGIN_REJECTED", "허용되지 않은 요청이에요.");
+   const session = await runtime.auth.api.getSession({ headers: request.headers });
+   const person = session?.user.emailVerified ? runtime.config.participants.find(entry => entry.email === session.user.email.toLowerCase()) : undefined;
+-  if (!person) throw new JamHttpError(401, "UNAUTHENTICATED", "기존 로그인 기기에서 이용할 수 있어요.");
++  if (!person) throw new JamHttpError(401, "UNAUTHENTICATED", "본인 메일로 로그인한 뒤 합주실에 들어와 주세요.");
+   if (request.headers.get("X-Village-Viewer") !== encodeURIComponent(person.name)) throw new JamHttpError(403, "VIEWER_CHANGED", "로그인한 사람이 바뀌었어요. 마을을 새로 열어 주세요.");
+   return { person, store: new JamStore(runtime.pool, runtime.config.participants) };
+ }
+diff --git a/lib/jobs-http.ts b/lib/jobs-http.ts
+index 38f690b..8c09870 100644
+--- a/lib/jobs-http.ts
++++ b/lib/jobs-http.ts
+@@ -12,7 +12,7 @@ export async function jobsContext(request: Request, mutation = false) {
+   if (mutation && !isSameOrigin(request, runtime.config.baseURL)) throw new JobsHttpError(403, "ORIGIN_REJECTED", "허용되지 않은 요청이에요.");
+   const session = await runtime.auth.api.getSession({ headers: request.headers });
+   const person = session?.user.emailVerified ? runtime.config.participants.find(entry => entry.email === session.user.email.toLowerCase()) : undefined;
+-  if (!person) throw new JobsHttpError(401, "UNAUTHENTICATED", "기존 로그인 기기에서 이용할 수 있어요.");
++  if (!person) throw new JobsHttpError(401, "UNAUTHENTICATED", "본인 메일로 로그인한 뒤 소일거리를 함께해요.");
+   if (request.headers.get("X-Village-Viewer") !== encodeURIComponent(person.name)) throw new JobsHttpError(403, "VIEWER_CHANGED", "로그인한 사람이 바뀌었어요. 마을을 새로 열어 주세요.");
+   return { person, store: new JobsStore(runtime.pool, runtime.config.participants) };
+ }
+diff --git a/lib/memory-access.ts b/lib/memory-access.ts
+index 281d22c..17e0da0 100644
+--- a/lib/memory-access.ts
++++ b/lib/memory-access.ts
+@@ -17,7 +17,7 @@ export async function memoryIdentity(request: Request, dependencies: MemoryAcces
+   const session = await dependencies.getSession({ headers: request.headers });
+   const person = session?.user.emailVerified
+     ? dependencies.participants.find(entry => entry.email === session.user.email.toLowerCase()) : undefined;
+-  if (!person) throw new MemoryHttpError(401, "기존 로그인 기기에서 이용할 수 있어요.");
++  if (!person) throw new MemoryHttpError(401, "먼저 본인 메일로 로그인해 주세요.");
+   const expectedViewer = request.headers.get("X-Memory-Viewer");
+   if (expectedViewer !== null && expectedViewer !== encodeURIComponent(person.name)) {
+     throw new MemoryHttpError(403, "로그인한 사람이 바뀌었어요. 페이지를 새로고침해 주세요.");
+diff --git a/lib/memory-http.ts b/lib/memory-http.ts
+index 415231d..55f3d9e 100644
+--- a/lib/memory-http.ts
++++ b/lib/memory-http.ts
+@@ -15,7 +15,7 @@ export async function memoryContext(request: Request, mutation = false) {
+     baseURL: runtime.config.baseURL, participants: runtime.config.participants,
+     getSession: options => runtime.auth.api.getSession(options),
+   }, mutation);
+-  return { person, store: new MemoryStore(runtime.pool, runtime.config.participants, { questGuidance: getIssuedDailyQuestGuidance, personalOnly: true }) };
++  return { person, store: new MemoryStore(runtime.pool, runtime.config.participants, { questGuidance: getIssuedDailyQuestGuidance }) };
+ }
+ 
+ export function memoryFailure(error: unknown) {
+diff --git a/lib/memory-store.ts b/lib/memory-store.ts
+index 85ba864..4642613 100644
+--- a/lib/memory-store.ts
++++ b/lib/memory-store.ts
+@@ -156,7 +156,6 @@ export class MemoryStore {
+ 
+   constructor(private readonly pool: Pool, participants: readonly ParticipantConfig[], private readonly options: {
+     testClock?: () => Date;
+-    personalOnly?: boolean;
+     questGuidance?: (missionId: string) => { goal: string } | undefined;
+   } = {}) {
+     this.participants = validateParticipants(participants);
+@@ -186,7 +185,7 @@ export class MemoryStore {
+       if (!roster.rows.find((row) => row.name === identity.name)?.joined_at) throw new MemoryStoreError("FORBIDDEN");
+       const now = this.testClock?.() ?? event.server_now;
+       if (!Number.isFinite(now.getTime())) throw new MemoryStoreError("STATE_CORRUPT");
+-      const result = await fn(client, { identity, event, now, revealed: !this.options.personalOnly && event.drawn_at !== null && now.getTime() >= event.reveal_at.getTime() });
++      const result = await fn(client, { identity, event, now, revealed: event.drawn_at !== null && now.getTime() >= event.reveal_at.getTime() });
+       await client.query("COMMIT");
+       return result;
+     } catch (error) {
+diff --git a/lib/merge-http.ts b/lib/merge-http.ts
+index 3bffbfa..9c9a397 100644
+--- a/lib/merge-http.ts
++++ b/lib/merge-http.ts
+@@ -12,7 +12,7 @@ export async function mergeContext(request: Request, mutation = false) {
+   if (mutation && !isSameOrigin(request, runtime.config.baseURL)) throw new MergeHttpError(403, "ORIGIN_REJECTED", "허용되지 않은 요청이에요.");
+   const session = await runtime.auth.api.getSession({ headers: request.headers });
+   const person = session?.user.emailVerified ? runtime.config.participants.find(entry => entry.email === session.user.email.toLowerCase()) : undefined;
+-  if (!person) throw new MergeHttpError(401, "UNAUTHENTICATED", "기존 로그인 기기에서 이용할 수 있어요.");
++  if (!person) throw new MergeHttpError(401, "UNAUTHENTICATED", "본인 메일로 로그인한 뒤 공방을 열어 주세요.");
+   if (request.headers.get("X-Merge-Viewer") !== encodeURIComponent(person.name)) throw new MergeHttpError(403, "VIEWER_CHANGED", "로그인한 사람이 바뀌었어요. 마을을 새로 열어 주세요.");
+   if (new URL(request.url).search) throw new MergeHttpError(400, "INVALID_INPUT", "요청 내용을 확인해 주세요.");
+   return { person, store: new MergeStore(runtime.pool, runtime.config.participants) };
+diff --git a/lib/metro-map.json b/lib/metro-map.json
+deleted file mode 100644
+index 9d63483..0000000
+--- a/lib/metro-map.json
++++ /dev/null
+@@ -1 +0,0 @@
+-{"width": 640, "height": 418, "office": [90, 320], "station": [90, 220], "midpoint": [365, 180], "destination": [550, 300], "rail": "M90 220 H230 L270 180 H430 L550 300", "walk": "M90 320 V220"}
+diff --git a/lib/outing-key.ts b/lib/outing-key.ts
+deleted file mode 100644
+index c91bdbd..0000000
+--- a/lib/outing-key.ts
++++ /dev/null
+@@ -1,2 +0,0 @@
+-// Server-only. No invitation is accepted unless a digest has been configured.
+-export const invitationDigest = process.env.OUTING_INVITATION_SHA256 ?? "";
+diff --git a/lib/outing-pass.ts b/lib/outing-pass.ts
+deleted file mode 100644
+index da961ef..0000000
+--- a/lib/outing-pass.ts
++++ /dev/null
+@@ -1,26 +0,0 @@
+-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+-import { invitationDigest } from "./outing-key";
+-
+-export const passName = "ensemble.winter";
+-export const passAge = 30 * 24 * 3600;
+-
+-export function acceptsInvitation(value: unknown, digest = invitationDigest): boolean {
+-  if (!/^[a-f0-9]{64}$/i.test(digest) || typeof value !== "string" || !/^[A-Za-z0-9_-]{32}$/.test(value)) return false;
+-  return timingSafeEqual(createHash("sha256").update(value).digest(), Buffer.from(digest, "hex"));
+-}
+-
+-export function issuePass(secret: string, now = Date.now()) {
+-  const expires = Math.floor(now / 1000) + passAge;
+-  return expires + "." + sign(expires, secret);
+-}
+-
+-function sign(expires: number, secret: string) {
+-  return createHmac("sha256", secret).update(`ensemble:2026:outing:${invitationDigest}:${expires}`).digest("hex");
+-}
+-
+-export function hasPass(value: string | undefined, secret: string, now = Date.now()): boolean {
+-  if (!value || !/^\d{10}\.[0-9a-f]{64}$/.test(value)) return false;
+-  const [expires, mac] = value.split(".");
+-  if (Number(expires) * 1000 <= now) return false;
+-  return timingSafeEqual(Buffer.from(mac, "hex"), Buffer.from(sign(Number(expires), secret), "hex"));
+-}
+diff --git a/lib/outing-store.ts b/lib/outing-store.ts
+deleted file mode 100644
+index 74cd301..0000000
+--- a/lib/outing-store.ts
++++ /dev/null
+@@ -1,104 +0,0 @@
+-import type { Pool, PoolClient } from "pg";
+-import { EVENT_ID, type Pairing } from "./game";
+-import type { MemoryEntry } from "./memories";
+-import type { PhotoInfo } from "./memory-store";
+-import { NAMES, REVEAL_AT } from "./shared";
+-
+-export type OutingFeed = {
+-  serverNow: string;
+-  revealAt: string;
+-  pairings?: Pairing[];
+-  memories?: Array<Pick<MemoryEntry, "id" | "giver" | "recipient" | "title" | "note" | "happenedOn" | "hasPhoto"> & {
+-    questTitle: string | null;
+-  }>;
+-};
+-
+-type Clock = Pick<OutingFeed, "serverNow" | "revealAt">;
+-type EventRow = { server_now: Date; reveal_at: Date; is_open: boolean };
+-type MemoryRow = NonNullable<OutingFeed["memories"]>[number];
+-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+-const PRIVATE_PHOTO = /^manitto-2026\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.webp$/;
+-
+-/** The route checks access to the outing. Every album and photo request independently
+- * checks the event against PostgreSQL time in the same snapshot as its data. */
+-async function withOuting<T>(
+-  pool: Pool,
+-  locked: (clock: Clock) => T,
+-  opened: (client: PoolClient, clock: Clock, pairings: Pairing[]) => Promise<T>,
+-): Promise<T> {
+-  const client = await pool.connect();
+-  try {
+-    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+-    const { rows: [event] } = await client.query<EventRow>(
+-      `SELECT CURRENT_TIMESTAMP AS server_now, GREATEST(reveal_at, $2::timestamptz) AS reveal_at,
+-              (drawn_at IS NOT NULL AND drawn_at <= CURRENT_TIMESTAMP
+-               AND CURRENT_TIMESTAMP >= GREATEST(reveal_at, $2::timestamptz)) AS is_open
+-       FROM manitto_events WHERE id = $1`,
+-      [EVENT_ID, REVEAL_AT],
+-    );
+-    if (!event) throw new Error("Outing unavailable");
+-    const clock = { serverNow: event.server_now.toISOString(), revealAt: event.reveal_at.toISOString() };
+-    if (event.is_open !== true) {
+-      await client.query("COMMIT");
+-      return locked(clock);
+-    }
+-
+-    const { rows } = await client.query<Pairing>(
+-      `SELECT a.giver_name AS giver, a.recipient_name AS recipient
+-       FROM manitto_assignments a
+-       JOIN manitto_participants p ON p.event_id = a.event_id AND p.name = a.giver_name
+-       WHERE a.event_id = $1 AND p.joined_at IS NOT NULL`,
+-      [EVENT_ID],
+-    );
+-    const recipients = new Set(rows.map(row => row.recipient));
+-    const byGiver = new Map(rows.map(row => [row.giver, row.recipient]));
+-    if (rows.length !== NAMES.length || !NAMES.every(name =>
+-      byGiver.has(name) && byGiver.get(name) !== name && recipients.has(name)
+-    )) throw new Error("Incomplete outing draw");
+-    const pairings = NAMES.map(giver => ({ giver, recipient: byGiver.get(giver)! }));
+-    const result = await opened(client, clock, pairings);
+-    await client.query("COMMIT");
+-    return result;
+-  } catch (error) {
+-    await client.query("ROLLBACK");
+-    throw error;
+-  } finally {
+-    client.release();
+-  }
+-}
+-
+-export async function readOuting(pool: Pool): Promise<OutingFeed> {
+-  return withOuting<OutingFeed>(pool, clock => clock, async (client, clock, pairings) => {
+-    // Only the saved mission title accompanies a memory. No participant accounts,
+-    // source quest IDs, private object names, or feedback enter the response.
+-    const { rows: memories } = await client.query<MemoryRow>(
+-      `SELECT m.id, m.giver_name AS giver, a.recipient_name AS recipient, m.title, m.note,
+-              m.happened_on::text AS "happenedOn", (m.photo_pathname IS NOT NULL) AS "hasPhoto",
+-              m.quest_title AS "questTitle"
+-       FROM manitto_memories m
+-       JOIN manitto_assignments a ON a.event_id = m.event_id AND a.giver_name = m.giver_name
+-       WHERE m.event_id = $1
+-       ORDER BY m.happened_on DESC, m.created_at DESC, m.id DESC`,
+-      [EVENT_ID],
+-    );
+-    return { ...clock, pairings, memories };
+-  });
+-}
+-
+-export async function readOutingPhoto(pool: Pool, id: string): Promise<PhotoInfo | null> {
+-  if (typeof id !== "string" || !UUID.test(id)) return null;
+-  return withOuting<PhotoInfo | null>(pool, () => null, async client => {
+-    const { rows: [photo] } = await client.query<PhotoInfo>(
+-      `SELECT photo_pathname AS pathname, photo_content_type AS "contentType",
+-              photo_size AS size, photo_width AS width, photo_height AS height
+-       FROM manitto_memories WHERE event_id = $1 AND id = $2 AND photo_pathname IS NOT NULL`,
+-      [EVENT_ID, id],
+-    );
+-    if (!photo || typeof photo.pathname !== "string" || !PRIVATE_PHOTO.test(photo.pathname) ||
+-      photo.contentType !== "image/webp" ||
+-      !Number.isInteger(photo.size) || photo.size < 1 || photo.size > 1_048_576 ||
+-      !Number.isInteger(photo.width) || photo.width < 1 || photo.width > 1600 ||
+-      !Number.isInteger(photo.height) || photo.height < 1 || photo.height > 1600) return null;
+-    return photo;
+-  });
+-}
+diff --git a/lib/outing-types.ts b/lib/outing-types.ts
+deleted file mode 100644
+index 4596e6e..0000000
+--- a/lib/outing-types.ts
++++ /dev/null
+@@ -1,10 +0,0 @@
+-import type { OutingFeed } from "./outing-store";
+-
+-export type Stay = {
+-  address: string; unit: string; naver: string; google: string;
+-  point: number[]; coords: number[]; puppetPath: string; rabbitPath: string;
+-};
+-export type Trip = OutingFeed & { stay?: Stay; unavailable?: boolean };
+-export type Team = "puppet" | "rabbit";
+-export type TripMap = Team | "metro" | "all";
+-export type PhotoCard = NonNullable<OutingFeed["memories"]>[number];
+diff --git a/lib/pepero-http.ts b/lib/pepero-http.ts
+index 04daaa1..3be4142 100644
+--- a/lib/pepero-http.ts
++++ b/lib/pepero-http.ts
+@@ -13,7 +13,7 @@ export async function peperoContext(request: Request, mutation = false) {
+   if (mutation && !isSameOrigin(request, runtime.config.baseURL)) throw new PeperoHttpError(403, "ORIGIN_REJECTED", "허용되지 않은 요청이에요.");
+   const session = await runtime.auth.api.getSession({ headers: request.headers });
+   const person = session?.user.emailVerified ? runtime.config.participants.find(entry => entry.email === session.user.email.toLowerCase()) : undefined;
+-  if (!person) throw new PeperoHttpError(401, "UNAUTHENTICATED", "기존 로그인 기기에서 이용할 수 있어요.");
++  if (!person) throw new PeperoHttpError(401, "UNAUTHENTICATED", "본인 메일로 로그인한 뒤 축제를 즐겨 주세요.");
+   if (request.headers.get("X-Pepero-Viewer") !== encodeURIComponent(person.name)) throw new PeperoHttpError(403, "VIEWER_CHANGED", "로그인한 사람이 바뀌었어요. 마을을 새로 열어 주세요.");
+   if (new URL(request.url).search) throw new PeperoHttpError(400, "INVALID_INPUT", "요청 내용을 확인해 주세요.");
+   return { person, store: new PeperoStore(runtime.pool, runtime.config.participants) };
+diff --git a/lib/pranks-http.ts b/lib/pranks-http.ts
+index 85736b2..9f95fb0 100644
+--- a/lib/pranks-http.ts
++++ b/lib/pranks-http.ts
+@@ -12,7 +12,7 @@ export async function pranksContext(request: Request, mutation = false) {
+   if (mutation && !isSameOrigin(request, runtime.config.baseURL)) throw new PranksHttpError(403, "ORIGIN_REJECTED", "허용되지 않은 요청이에요.");
+   const session = await runtime.auth.api.getSession({ headers: request.headers });
+   const person = session?.user.emailVerified ? runtime.config.participants.find(entry => entry.email === session.user.email.toLowerCase()) : undefined;
+-  if (!person) throw new PranksHttpError(401, "UNAUTHENTICATED", "기존 로그인 기기에서 이용할 수 있어요.");
++  if (!person) throw new PranksHttpError(401, "UNAUTHENTICATED", "본인 메일로 로그인한 뒤 마을에서 함께 놀아요.");
+   if (request.headers.get("X-Village-Viewer") !== encodeURIComponent(person.name)) throw new PranksHttpError(403, "VIEWER_CHANGED", "로그인한 사람이 바뀌었어요. 마을을 새로 열어 주세요.");
+   return { person, store: new PranksStore(runtime.pool, runtime.config.participants) };
+ }
+diff --git a/lib/progression-http.ts b/lib/progression-http.ts
+index fe29ce0..c747c12 100644
+--- a/lib/progression-http.ts
++++ b/lib/progression-http.ts
+@@ -12,7 +12,7 @@ export async function progressionContext(request: Request, mutation = false) {
+   if (mutation && !isSameOrigin(request, runtime.config.baseURL)) throw new ProgressionHttpError(403, "ORIGIN_REJECTED", "허용되지 않은 요청이에요.");
+   const session = await runtime.auth.api.getSession({ headers: request.headers });
+   const person = session?.user.emailVerified ? runtime.config.participants.find(entry => entry.email === session.user.email.toLowerCase()) : undefined;
+-  if (!person) throw new ProgressionHttpError(401, "UNAUTHENTICATED", "기존 로그인 기기에서 이용할 수 있어요.");
++  if (!person) throw new ProgressionHttpError(401, "UNAUTHENTICATED", "본인 메일로 로그인한 뒤 상점을 이용해 주세요.");
+   if (request.headers.get("X-Village-Viewer") !== encodeURIComponent(person.name)) throw new ProgressionHttpError(403, "VIEWER_CHANGED", "로그인한 사람이 바뀌었어요. 마을을 새로 열어 주세요.");
+   return { person, store: new ProgressionStore(runtime.pool, runtime.config.participants) };
+ }
+diff --git a/lib/server.ts b/lib/server.ts
+index 41671e3..6e52b33 100644
+--- a/lib/server.ts
++++ b/lib/server.ts
+@@ -1,27 +1,26 @@
+ import "server-only";
+ import { Pool } from "pg";
+-import { readCoreConfig } from "./config";
+-import { betterAuth } from "better-auth";
++import { readConfig } from "./config";
++import { createManittoAuth } from "./auth-factory";
++import { createResendMailer, createSmtpMailer } from "./mailer";
+ import { GameStore } from "./game-store";
+ 
+ function createRuntime() {
+-  const config = readCoreConfig();
++  const config = readConfig();
+   const pool = new Pool({
+     connectionString: config.databaseUrl,
+     max: 3,
+     connectionTimeoutMillis: 10_000,
+     idleTimeoutMillis: 10_000,
+   });
+-  // Existing signed sessions may still use the village and their own drafts.
+-  // No sign-in provider, OTP plugin or outbound mail transport is installed.
+-  const auth = betterAuth({
+-    database: pool, baseURL: config.baseURL, secret: config.secret,
+-    appName: "우리의 마니또", trustedOrigins: [config.baseURL],
+-    session: { expiresIn: 604800, updateAge: 86400, cookieCache: { enabled: false } },
+-    advanced: { cookiePrefix: "manitto", useSecureCookies: config.baseURL.startsWith("https:") || process.env.NODE_ENV === "production" },
+-    emailAndPassword: { enabled: false }, telemetry: { enabled: false }, logger: { disabled: true },
++  const auth = createManittoAuth({
++    pool,
++    baseURL: config.baseURL,
++    secret: config.secret,
++    participants: config.participants,
++    sendCode: config.mail.provider === "smtp" ? createSmtpMailer(config.mail) : createResendMailer(config.mail),
+   });
+-  return { config, pool, auth, game: new GameStore(pool, config.participants, { personalOnly: true }) };
++  return { config, pool, auth, game: new GameStore(pool, config.participants) };
+ }
+ 
+ let runtime: ReturnType<typeof createRuntime> | undefined;
+diff --git a/lib/shared.ts b/lib/shared.ts
+index 845bc06..566611d 100644
+--- a/lib/shared.ts
++++ b/lib/shared.ts
+@@ -1,9 +1,9 @@
+ export const NAMES = ["가람", "나래", "다온", "라온", "마루", "바다"] as const;
+ export type ParticipantName = (typeof NAMES)[number];
+-export const REVEAL_AT = "2026-12-16T07:00:00.000Z";
++export const REVEAL_AT = "2026-12-15T15:00:00.000Z";
+ export interface PublicState {
+   configured: boolean;
+-  authMode: "link";
++  authMode: "email";
+   serverNow: string;
+   revealAt: string;
+   phase: "waiting" | "playing" | "revealed";
+diff --git a/lib/state-http.ts b/lib/state-http.ts
+index a933e26..8647e6f 100644
+--- a/lib/state-http.ts
++++ b/lib/state-http.ts
+@@ -17,7 +17,7 @@ export async function readPublicState(request: Request, { auth, game, config }:
+     ? session.user.email.toLowerCase() : null;
+   const gameState = await game.getState(email);
+   const state: PublicState = {
+-    ...gameState, configured: true, authMode: "link",
++    ...gameState, configured: true, authMode: "email",
+     serverNow: new Date().toISOString(), revealAt: REVEAL_AT,
+   };
+   return privateJson(state);
+diff --git a/lib/trip-plan.ts b/lib/trip-plan.ts
+deleted file mode 100644
+index f4f3075..0000000
+--- a/lib/trip-plan.ts
++++ /dev/null
+@@ -1,38 +0,0 @@
+-import type { Stay, Team } from "./outing-types";
+-
+-export const venues = {
+-  office: { label: "출발지", address: "예시 집합 장소", coords: [127, 37.5] },
+-  station: { label: "출발역", address: "중앙역 방면", coords: [127.002, 37.501] },
+-  studio: { label: "사진관", address: "예시 촬영 장소", coords: [127.1, 37.51] },
+-  puppet: { label: "첫 번째 매장", address: "예시 A 지점", coords: [127.095, 37.505] },
+-  rabbit: { label: "두 번째 매장", address: "예시 B 지점", coords: [127.102, 37.505] },
+-};
+-
+-export const teams = {
+-  puppet: { letter: "A", name: "푸른 방", members: "바다 · 나래 · 가람", distance: "1.14km", walk: "15분", back: "895m · 약 12분", color: "#245bd8" },
+-  rabbit: { letter: "B", name: "붉은 방", members: "다온 · 라온 · 마루", distance: "957m", walk: "13분", back: "1.16km · 약 16분", color: "#d9492c" },
+-};
+-export const teamKeys: Team[] = ["puppet", "rabbit"];
+-export type Place = { label: string; coords: number[] };
+-export const accommodation = (stay: Stay) => ({ label: "숙소", coords: stay.coords });
+-export const mapLink = (place: Place) => "https://map.kakao.com/link/map/" + placeValue(place);
+-const placeValue = ({ label, coords }: Place) => encodeURIComponent(label) + "," + coords[1] + "," + coords[0];
+-export const directions = (from: Place, to: Place, kind = "walk") =>
+-  "https://map.kakao.com/link/by/" + kind + "/" + placeValue(from) + "/" + placeValue(to);
+-
+-export const plan = [
+-  ["11:20", "출발지에서 점심", "집합 장소에서 모여 점심을 먹어요. 식당은 미정이에요."],
+-  ["12:00", "중앙역으로 출발", "권장 이동 시간. 출발역 12:22 전철 일반열차 → 중앙역 3번 출구. 12:50까지 사진관에 모여요."],
+-  ["13:00", "흑백룸 셀프 촬영", "예약한 사진관. 촬영 20분 뒤 사진 셀렉 20분."],
+-  ["13:40", "팀별로 방탈출 매장 이동", "두 팀 모두 14:10까지 각 매장에 도착해요."],
+-  ["14:20", "두 팀으로 방탈출", "A팀 푸른 방 / B팀 붉은 방. 약 70분."],
+-  ["15:30", "숙소로 이동", "각 매장에서 걸어서 이동해요. 숙소 위치는 단톡방 링크에서 확인해 주세요."],
+-  ["16:00", "체크인 & 마니또 공개", "체크인 후 단톡방 링크에서 마니또 배정과 사진, 이야기를 함께 봐요."],
+-  ["16:30", "보드게임", "마니또 공개를 마치고 함께 준비한 게임을 함께 해요. 시작은 유동적이에요."],
+-  ["19:00", "저녁 식사", "저녁 7시쯤 함께 식사해요."],
+-  ["20:00", "머더 미스터리", "다 함께 추리 게임을 즐겨요."],
+-] as const;
+-
+-export const tripTime = (time: string) => Date.parse(`2026-12-16T${time}:00+09:00`);
+-export const currentStop = (now: number) => now >= tripTime("23:59") + 60000 ? -2 :
+-  plan.reduce<number>((active, [time], i) => now >= tripTime(time) ? i : active, -1);
+diff --git a/lib/village-http.ts b/lib/village-http.ts
+index 31882d1..6956571 100644
+--- a/lib/village-http.ts
++++ b/lib/village-http.ts
+@@ -14,7 +14,7 @@ export async function villageContext(request: Request, mutation = false) {
+   const session = await runtime.auth.api.getSession({ headers: request.headers });
+   const person = session?.user.emailVerified
+     ? runtime.config.participants.find(p => p.email === session.user.email.toLowerCase()) : undefined;
+-  if (!person) throw new VillageHttpError(401, "기존 로그인 기기에서 이용할 수 있어요.");
++  if (!person) throw new VillageHttpError(401, "본인 메일로 로그인한 뒤 마을에 들어와 주세요.");
+   return { person, store: new VillageStore(runtime.pool, runtime.config.participants) };
+ }
+ 
+diff --git a/scripts/game-schema.sql b/scripts/game-schema.sql
+index 7eea005..a42d927 100644
+--- a/scripts/game-schema.sql
++++ b/scripts/game-schema.sql
+@@ -2,10 +2,10 @@ BEGIN;
+ 
+ CREATE TABLE IF NOT EXISTS manitto_events (
+   id text PRIMARY KEY CHECK (id = 'manitto-2026'),
+-  reveal_at timestamptz NOT NULL DEFAULT '2026-12-16 16:00:00+09',
++  reveal_at timestamptz NOT NULL DEFAULT '2026-12-16 00:00:00+09',
+   drawn_at timestamptz,
+   created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+-  CHECK (reveal_at = '2026-12-16 16:00:00+09'::timestamptz)
++  CHECK (reveal_at = '2026-12-16 00:00:00+09'::timestamptz)
+ );
+ 
+ CREATE TABLE IF NOT EXISTS manitto_participants (
+diff --git a/scripts/migrate-reveal-afternoon.sql b/scripts/migrate-reveal-afternoon.sql
+deleted file mode 100644
+index 7197d0d..0000000
+--- a/scripts/migrate-reveal-afternoon.sql
++++ /dev/null
+@@ -1,22 +0,0 @@
+--- The original event constrained both the stored value and the default to midnight.
+--- Keep every deployment on the same deadline without touching the draw or memories.
+-BEGIN;
+-SET LOCAL lock_timeout = '4s';
+-SET LOCAL statement_timeout = '15s';
+-LOCK TABLE manitto_events IN ACCESS EXCLUSIVE MODE;
+-DO $block$
+-BEGIN
+-  IF (SELECT count(*) FROM manitto_events) <> 1 OR NOT EXISTS (
+-    SELECT 1 FROM manitto_events WHERE id = 'manitto-2026'
+-    AND reveal_at IN ('2026-12-16 00:00:00+09', '2026-12-16 16:00:00+09')
+-  ) THEN
+-    RAISE EXCEPTION 'Unexpected event or reveal date';
+-  END IF;
+-END $block$;
+-ALTER TABLE manitto_events DROP CONSTRAINT manitto_events_reveal_at_check;
+-ALTER TABLE manitto_events ALTER COLUMN reveal_at SET DEFAULT '2026-12-16 16:00:00+09';
+-UPDATE manitto_events SET reveal_at = '2026-12-16 16:00:00+09'
+-WHERE id = 'manitto-2026' AND reveal_at = '2026-12-16 00:00:00+09';
+-ALTER TABLE manitto_events ADD CONSTRAINT manitto_events_reveal_at_check
+-  CHECK (reveal_at = '2026-12-16 16:00:00+09'::timestamptz);
+-COMMIT;
+diff --git a/tests/game.test.ts b/tests/game.test.ts
+index 5f11140..8ea3efa 100644
+--- a/tests/game.test.ts
++++ b/tests/game.test.ts
+@@ -56,8 +56,8 @@ test("every participant, including the organizer, can see only their own recipie
+   }
+ });
+ 
+-test("reveal happens exactly at 2026-12-16 16:00 in Korea, for authenticated joined participants", () => {
+-  assert.equal(atReveal.toISOString(), "2026-12-16T07:00:00.000Z");
++test("reveal happens exactly at 2026-12-16 00:00 in Korea, for authenticated joined participants", () => {
++  assert.equal(atReveal.toISOString(), "2026-12-15T15:00:00.000Z");
+   assert.equal(deriveProjection(projection, beforeReveal).pairings, undefined);
+   const revealed = deriveProjection(projection, atReveal);
+   assert.equal(revealed.phase, "revealed");
+diff --git a/tests/outing-pass.test.ts b/tests/outing-pass.test.ts
+deleted file mode 100644
+index 06cddb1..0000000
+--- a/tests/outing-pass.test.ts
++++ /dev/null
+@@ -1,24 +0,0 @@
+-import test from "node:test";
+-import assert from "node:assert/strict";
+-import { createHash, randomBytes } from "node:crypto";
+-import { acceptsInvitation, issuePass, hasPass, passAge } from "../lib/outing-pass";
+-
+-test("a valid invitation is unique and its hash is not itself an access pass", () => {
+-  const key = randomBytes(24).toString("base64url");
+-  const hash = createHash("sha256").update(key).digest("hex");
+-  assert.equal(acceptsInvitation(key, hash), true);
+-  for (const v of [null, undefined, false, {}, 1, hash, key + "x", key.slice(1), "a".repeat(32)]) {
+-    assert.equal(acceptsInvitation(v, hash), false);
+-  }
+-});
+-test("outing cookie cannot be forged, extended, or used as a signed-in player", () => {
+-  const secret = randomBytes(32).toString("hex");
+-  const now = Date.parse("2026-12-15T14:00:00+09:00");
+-  const token = issuePass(secret, now);
+-  assert.equal(hasPass(token, secret, now), true);
+-  assert.equal(hasPass(token, "other-secret", now), false);
+-  assert.equal(hasPass(token, secret, now + passAge * 1000), false);
+-  for (const value of [undefined, "", "x", "9999999999." + token.split(".")[1], token + "a", token.slice(0, -1)]) {
+-    assert.equal(hasPass(value, secret, now), false);
+-  }
+-});
+diff --git a/tests/outing-store.test.ts b/tests/outing-store.test.ts
+deleted file mode 100644
+index e8426bc..0000000
+--- a/tests/outing-store.test.ts
++++ /dev/null
+@@ -1,149 +0,0 @@
+-import assert from "node:assert/strict";
+-import { randomUUID } from "node:crypto";
+-import { readFile } from "node:fs/promises";
+-import test from "node:test";
+-import { PGlite } from "@electric-sql/pglite";
+-import type { Pool } from "pg";
+-import { EVENT_ID } from "../lib/game";
+-import { readOuting, readOutingPhoto } from "../lib/outing-store";
+-import { NAMES, REVEAL_AT } from "../lib/shared";
+-
+-const atReveal = "2026-12-16T07:00:00.000Z";
+-const beforeReveal = "2026-12-16T06:59:59.999Z";
+-const oldMidnight = "2026-12-15T15:00:00.000Z";
+-const fixtureDraw = "2026-11-11T00:00:00.000Z";
+-
+-async function fixture() {
+-  const db = new PGlite();
+-  for (const name of ["game", "memory", "daily-quest", "quest-memory"]) {
+-    await db.exec(await readFile(new URL(`../scripts/${name}-schema.sql`, import.meta.url), "utf8"));
+-  }
+-  const expected = NAMES.map((giver, i) => ({ giver, recipient: NAMES[(i + 1) % NAMES.length] }));
+-  for (const [i, name] of NAMES.entries()) {
+-    await db.query("INSERT INTO manitto_participants(name, email, joined_at) VALUES ($1,$2,$3)",
+-      [name, `outing${i}@example.test`, fixtureDraw]);
+-  }
+-  for (const { giver, recipient } of expected) {
+-    await db.query("INSERT INTO manitto_assignments(giver_name, recipient_name) VALUES ($1,$2)", [giver, recipient]);
+-  }
+-  await db.query("UPDATE manitto_events SET drawn_at = $1 WHERE id = $2", [fixtureDraw, EVENT_ID]);
+-
+-  const id = randomUUID(), noteId = randomUUID(), questId = randomUUID();
+-  const pathname = `manitto-2026/${randomUUID()}.webp`;
+-  await db.query(`INSERT INTO manitto_daily_quest_days(event_id, day, available_at)
+-    VALUES ($1,'2026-11-12','2026-11-12 07:00+09')`, [EVENT_ID]);
+-  await db.query(`INSERT INTO manitto_daily_quests(id,event_id,day,name,mission_id,title,description,category,completed_at)
+-    VALUES ($1,$2,'2026-11-12',$3,'fixture-key','연습 미션','private content','테스트','2026-11-12 10:00+09')`,
+-    [questId, EVENT_ID, NAMES[0]]);
+-  await db.query(`INSERT INTO manitto_memories(id, giver_name, title, note, happened_on, photo_pathname,
+-    photo_content_type, photo_size, photo_width, photo_height, source_quest_id, quest_title, quest_day, quest_goal)
+-    VALUES ($1,$2,'가상 사진','첫 기록','2026-11-12',$3,'image/webp',1200,640,480,$4,'연습 미션','2026-11-12','private goal')`,
+-    [id, NAMES[0], pathname, questId]);
+-  await db.query(`INSERT INTO manitto_memories(id, giver_name, title, note, happened_on)
+-    VALUES ($1,$2,'글만 남긴 날','두 번째 기록','2026-11-13')`, [noteId, NAMES[1]]);
+-
+-  // Only this in-memory PostgreSQL adapter has a test clock. Nothing in the
+-  // production data layer accepts time, identity, or an alternate event ID.
+-  const queries: string[] = [];
+-  let now = atReveal;
+-  let releases = 0;
+-  const pool = { connect: async () => ({
+-    async query(statement: string, parameters: unknown[] = []) {
+-      queries.push(statement);
+-      const sql = statement.replaceAll("CURRENT_TIMESTAMP", `TIMESTAMPTZ '${new Date(now).toISOString()}'`);
+-      return db.query(sql, parameters);
+-    },
+-    release() { releases++; },
+-  }) } as unknown as Pool;
+-  return { db, pool, queries, id, noteId, expected, pathname,
+-    setTime: (iso: string) => { now = iso; }, releases: () => releases };
+-}
+-
+-test("the old midnight release and the last millisecond before 16:00 KST fetch only the clock", async () => {
+-  const f = await fixture();
+-  try {
+-    assert.equal(REVEAL_AT, atReveal);
+-    for (const serverNow of [oldMidnight, beforeReveal]) {
+-      f.setTime(serverNow);
+-      assert.deepEqual(await readOuting(f.pool), { serverNow, revealAt: atReveal });
+-      assert.equal(await readOutingPhoto(f.pool, f.id), null);
+-    }
+-    assert.ok(f.queries.every(sql => !/manitto_(assignments|memories|participants|daily_quests)/i.test(sql)));
+-    assert.equal(f.queries.filter(sql => sql === "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY").length, 4);
+-    assert.equal(f.queries.filter(sql => sql === "COMMIT").length, 4);
+-    assert.equal(f.releases(), 4);
+-  } finally { await f.db.close(); }
+-});
+-
+-test("16:00 KST opens the six synthetic pairs and only the album fields intended for display", async () => {
+-  const f = await fixture();
+-  try {
+-    assert.deepEqual(await readOuting(f.pool), {
+-      serverNow: atReveal, revealAt: atReveal, pairings: f.expected,
+-      memories: [
+-        { ...f.expected[1], id: f.noteId, title: "글만 남긴 날", note: "두 번째 기록", happenedOn: "2026-11-13", hasPhoto: false, questTitle: null },
+-        { ...f.expected[0], id: f.id, title: "가상 사진", note: "첫 기록", happenedOn: "2026-11-12", hasPhoto: true, questTitle: "연습 미션" },
+-      ],
+-    });
+-    assert.deepEqual(await readOutingPhoto(f.pool, f.id),
+-      { pathname: f.pathname, contentType: "image/webp", size: 1200, width: 640, height: 480 });
+-    assert.equal(await readOutingPhoto(f.pool, f.noteId), null);
+-    assert.equal(await readOutingPhoto(f.pool, randomUUID()), null);
+-    assert.ok(f.queries.every(sql => !/\b(UPDATE|DELETE|INSERT|CREATE|DROP|ALTER|email|quest_goal|source_quest_id)\b/i.test(sql)));
+-    await f.db.exec("DELETE FROM manitto_memories");
+-    assert.deepEqual((await readOuting(f.pool)).memories, []);
+-  } finally { await f.db.close(); }
+-});
+-
+-test("the later of database and app gates always wins, even during a schema transition", async () => {
+-  const f = await fixture();
+-  try {
+-    // Relax this in-memory fixture's timestamp check to simulate a different deployment.
+-    const { rows: checks } = await f.db.query<{ conname: string }>(
+-      "SELECT conname FROM pg_constraint WHERE conrelid='manitto_events'::regclass AND contype='c' AND pg_get_constraintdef(oid) LIKE '%reveal_at%'");
+-    for (const { conname } of checks) await f.db.exec(`ALTER TABLE manitto_events DROP CONSTRAINT "${conname}"`);
+-    const later = "2026-12-16T08:00:00.000Z";
+-    for (const [stored, serverNow, revealAt] of [[oldMidnight, beforeReveal, atReveal], [later, atReveal, later]]) {
+-      await f.db.query("UPDATE manitto_events SET reveal_at = $1", [stored]);
+-      f.setTime(serverNow);
+-      assert.deepEqual(await readOuting(f.pool), { serverNow, revealAt });
+-      assert.equal(await readOutingPhoto(f.pool, f.id), null);
+-    }
+-    f.setTime(later);
+-    assert.deepEqual((await readOuting(f.pool)).pairings, f.expected);
+-  } finally { await f.db.close(); }
+-});
+-
+-test("undrawn and incomplete events cannot disclose memories, and failures release the connection", async () => {
+-  const f = await fixture();
+-  try {
+-    await f.db.exec("UPDATE manitto_events SET drawn_at = NULL");
+-    assert.deepEqual(await readOuting(f.pool), { serverNow: atReveal, revealAt: atReveal });
+-    assert.equal(await readOutingPhoto(f.pool, f.id), null);
+-    await f.db.query("UPDATE manitto_events SET drawn_at = $1", [fixtureDraw]);
+-    await f.db.query("DELETE FROM manitto_assignments WHERE giver_name = $1", [NAMES[5]]);
+-    await assert.rejects(readOuting(f.pool), /Incomplete outing draw/);
+-    await assert.rejects(readOutingPhoto(f.pool, f.id), /Incomplete outing draw/);
+-    assert.ok(f.queries.every(sql => !sql.includes("FROM manitto_memories")));
+-    assert.equal(f.queries.filter(sql => sql === "ROLLBACK").length, 2);
+-    assert.equal(f.releases(), 4);
+-  } finally { await f.db.close(); }
+-});
+-
+-test("photo reads require a UUID and an event-scoped private WebP object", async () => {
+-  const f = await fixture();
+-  try {
+-    for (const id of ["", f.id + ".webp", "../" + f.id, f.pathname, "00000000-0000-0000-0000-000000000000"]) {
+-      assert.equal(await readOutingPhoto(f.pool, id), null);
+-    }
+-    assert.equal(f.queries.length, 0);
+-    // Simulate bad historical data without changing any production constraint.
+-    const { rows } = await f.db.query<{ conname: string }>(
+-      "SELECT conname FROM pg_constraint WHERE conrelid='manitto_memories'::regclass AND contype='c' AND pg_get_constraintdef(oid) LIKE '%photo_pathname%'");
+-    for (const { conname } of rows) await f.db.exec(`ALTER TABLE manitto_memories DROP CONSTRAINT "${conname}"`);
+-    for (const path of [`another-event/${randomUUID()}.webp`, f.pathname + "?test", "manitto-2026/../photo.webp"]) {
+-      await f.db.query("UPDATE manitto_memories SET photo_pathname=$1 WHERE id=$2", [path, f.id]);
+-      assert.equal(await readOutingPhoto(f.pool, f.id), null);
+-    }
+-  } finally { await f.db.close(); }
+-});
