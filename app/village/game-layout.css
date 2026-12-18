@@ -1,0 +1,134 @@
+/* The world and its controls share one viewport. Only opened panels scroll. */
+.village-game{--game-edge:18px;--game-bottom:calc(18px + env(safe-area-inset-bottom,0px));position:fixed;inset:0;width:100%;height:100dvh;overflow:hidden;isolation:isolate;background:#dbe5cf;color:#3b553f;font-family:var(--sans),sans-serif;overscroll-behavior:none}
+.village-game *{box-sizing:border-box}.village-game button,.village-game a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}.game-world-viewport{position:absolute;inset:0;overflow:hidden;outline:none;touch-action:none}.game-world-viewport:focus-visible{box-shadow:inset 0 0 0 3px #a68e5e}.village-game .game-world{aspect-ratio:auto;border:0;max-width:none;transition:transform .14s linear;will-change:transform}.game-world-viewport>.village-map-overlay{z-index:60}.game-topbar{position:absolute;z-index:70;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:calc(12px + env(safe-area-inset-top,0px)) var(--game-edge) 10px;background:linear-gradient(#f5f4e9f5,#f5f4e9dc);border-bottom:1px solid #b0c39d99;box-shadow:0 3px 15px #50694013;pointer-events:none}.game-topbar>*{pointer-events:auto}.game-brand{display:flex;align-items:center;gap:10px;color:#3e5b44;text-decoration:none;min-height:44px;min-width:0}.game-brand>svg{width:34px;height:34px;padding:6px;border:1px solid #9eaf8a;border-radius:9px;background:#fffbee}.game-brand>span{min-width:0}.game-brand strong{display:block;font-size:17px;letter-spacing:-.7px;white-space:nowrap}.game-brand small{display:flex;align-items:center;gap:5px;margin-top:5px;font-size:10px;color:#859175;white-space:nowrap}.game-brand i{width:5px;height:5px;background:#b79d67;border-radius:50%}.game-brand .is-online i{background:#789e60;box-shadow:0 0 0 3px #789e6018}.game-toolbar-wrap{display:flex;align-items:center;gap:12px}.game-wallet{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:#9b7a43}.game-wallet svg{width:18px;height:18px}.game-top-info{position:absolute;top:calc(92px + env(safe-area-inset-top,0px));left:var(--game-edge);right:var(--game-edge);z-index:40;display:flex;align-items:start;justify-content:space-between;gap:15px;pointer-events:none}.game-location{display:flex;flex-direction:column;gap:5px;padding:11px 14px;background:#f7f8ebdd;border:1px solid #adbe9580;border-radius:9px;box-shadow:0 3px 9px #46613c0c}.game-location>span{font-size:7px;letter-spacing:2px;color:#8c9b76}.game-location strong{font:700 15px var(--serif),serif}.game-location small{font-size:9px;color:#7f926c}.game-boss-health{width:min(360px,55vw);padding:12px 14px;border:1px solid #b99a82;border-radius:10px;background:#fff5e8f2;color:#78503f;pointer-events:auto;box-shadow:0 3px 0 #98765222}.game-boss-health>span:first-child{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:7px;font-size:12px}.game-boss-health small{font-size:10px;white-space:nowrap}.game-hp-track{display:block;height:8px;background:#e8d9c5;border-radius:6px;overflow:hidden}.game-hp-track>i{display:block;height:100%;background:linear-gradient(90deg,#b9705d,#d19a73);transition:width .25s}.game-system-strip{position:absolute;z-index:40;top:calc(176px + env(safe-area-inset-top,0px));left:var(--game-edge);max-width:min(520px,calc(100% - 36px));display:flex;align-items:center;gap:8px;padding:7px 11px;color:#5c7251;background:#faf8eadb;border:1px solid #b8c4a28c;border-radius:8px;font-size:11px;line-height:1.5;pointer-events:none}.game-system-strip>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.game-system-strip button{display:grid;place-items:center;min-width:32px;min-height:32px;background:transparent;border:0;color:#7e8e6a;pointer-events:auto}.game-system-strip svg{width:16px;height:16px}.game-npc-dialogue{position:absolute;z-index:59;bottom:calc(var(--game-bottom) + 175px);left:50%;width:min(510px,calc(100% - 32px));transform:translateX(-50%)}.game-npc-dialogue .npc-conversation{margin:0;border-radius:14px;background:#fff9eaf7;box-shadow:0 6px 0 #71875925,0 15px 45px #36522e2e;max-height:calc(100dvh - 270px);overflow:auto}.game-npc-dialogue .npc-close{min-width:44px;min-height:44px}.game-npc-dialogue .npc-conversation-actions button,.game-npc-dialogue .village-small-button{min-height:44px}.game-panel-position{position:absolute;z-index:80;top:calc(88px + env(safe-area-inset-top,0px));right:var(--game-edge);bottom:calc(12px + env(safe-area-inset-bottom,0px));display:flex;align-items:start;max-width:calc(100% - 24px);pointer-events:none}.game-panel-position .game-hud-panel{max-height:100%;pointer-events:auto}.game-boss-list{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px}.game-boss-list button{display:flex;flex-direction:column;gap:4px;text-align:left;padding:10px;border:1px solid #c5cfb0;border-radius:7px;background:#f3f4e6;color:#586e47;min-height:52px}.game-boss-list button[aria-pressed=true]{background:#e3edcd;border-color:#94ae72}.game-boss-list small{font-size:9px;color:#80946d}.game-panel-position .field-raid{padding:13px;margin:0 0 12px}.game-panel-position .field-raid-heading{display:block}.game-panel-position .field-raid-heading h2{font-size:15px}.game-panel-position .field-raid-action-row{flex-direction:column;align-items:stretch}.game-panel-position .field-raid-start,.game-panel-position .field-raid-attack{min-height:44px}.game-menu-link,.game-menu-links>button,.game-menu-links>a{display:flex;align-items:center;justify-content:space-between;gap:9px;width:100%;min-height:46px;padding:10px 12px;border:1px solid #c1cdac;border-radius:8px;background:#f0f3e1;color:#556d46;font:600 12px var(--sans),sans-serif;text-decoration:none}.game-menu-link svg{width:20px;height:20px}.game-menu-link>span{margin-left:auto}.game-menu-links{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:14px 0}.game-mini-map{position:relative;aspect-ratio:24/16;background:#d9e5c9;border:1px solid #b2c29a;border-radius:8px;overflow:hidden}.game-mini-map>i{position:absolute;width:7px;height:7px;border-radius:50%;background:#d4a379;border:1px solid #fff;transform:translate(-50%,-50%);box-shadow:0 1px 3px #0004}.game-mini-map>i.is-you{background:#486a3a;box-shadow:0 0 0 3px #fff8}.game-mini-map>span{position:absolute;bottom:0;left:0;right:0;background:#fff8e8dc;padding:5px;font-size:9px;text-align:center;color:#60754d}.game-star-summary{padding:13px;border:1px dashed #c0cba8;border-radius:8px;background:#f7f4e4}.game-star-summary>strong{display:block;font-size:13px}.game-star-summary>span{display:block;font-size:9px;color:#899676;margin:5px 0 10px}.game-star-summary>div{display:flex;flex-wrap:wrap;gap:7px 11px}.game-star-summary small{font-size:10px}.game-star-summary b{color:#a38a52;margin-left:3px}.game-panel-position p.game-help-copy{margin-top:14px;font-size:11px;line-height:1.9;color:#7b896a}
+@media(max-width:1050px){.game-top-info{top:calc(87px + env(safe-area-inset-top,0px))}.game-location{padding:9px 11px}.game-system-strip{top:calc(165px + env(safe-area-inset-top,0px))}}
+@media(max-width:700px){.village-game{--game-edge:10px;--game-bottom:calc(12px + env(safe-area-inset-bottom,0px))}.game-topbar{padding:calc(7px + env(safe-area-inset-top,0px)) 10px 7px;gap:5px}.game-brand{gap:7px}.game-brand>svg{width:28px;height:28px;padding:4px}.game-brand strong{font-size:13px;letter-spacing:-.8px}.game-brand small{font-size:8px;gap:4px;margin-top:4px}.game-toolbar-wrap{gap:5px}.game-wallet{position:absolute;top:calc(68px + env(safe-area-inset-top,0px));right:12px;padding:5px 8px;background:#fff8e6df;border:1px solid #c7c8a7;border-radius:6px;font-size:10px}.game-wallet svg{width:14px;height:14px}.game-top-info{top:calc(70px + env(safe-area-inset-top,0px));gap:6px;flex-direction:column}.game-location{padding:6px 8px;gap:3px}.game-location>span{font-size:6px;letter-spacing:1.2px}.game-location strong{font-size:11px}.game-location small{display:none}.game-boss-health{width:100%;max-width:360px;padding:8px 10px;margin-top:3px}.game-boss-health>span:first-child{font-size:10px;margin-bottom:5px}.game-boss-health small{font-size:9px}.game-system-strip{top:calc(126px + env(safe-area-inset-top,0px));max-width:calc(100% - 20px);font-size:10px;padding:5px 8px;line-height:1.5}.game-top-info:has(.game-boss-health)+.game-system-strip{top:calc(180px + env(safe-area-inset-top,0px))}.game-npc-dialogue{bottom:calc(var(--game-bottom) + 190px);width:calc(100% - 20px)}.game-npc-dialogue .npc-conversation{max-height:calc(100dvh - 280px);padding:11px;gap:10px}.game-npc-dialogue .npc-conversation-portrait{width:52px}.game-npc-dialogue .npc-dialogue-line{font-size:12px;line-height:1.7}.game-npc-dialogue .npc-conversation-heading h2{font-size:17px}.game-panel-position{top:calc(67px + env(safe-area-inset-top,0px));right:10px;left:10px;max-width:none}.game-panel-position .game-hud-panel{margin-left:auto;width:min(370px,100%)}}
+@media(max-width:359px){.game-brand>svg{display:none}.game-brand strong{font-size:12px}.game-topbar{gap:2px}.game-npc-dialogue .npc-conversation-portrait{width:40px}}
+@media(max-height:500px) and (orientation:landscape){.village-game{--game-edge:12px;--game-bottom:8px}.game-topbar{padding:5px 12px;min-height:55px}.game-brand strong{font-size:13px}.game-brand>svg{width:27px;height:27px}.game-brand small{font-size:8px}.game-topbar .game-hud-toolbar{padding:1px 4px}.game-topbar .game-hud-skill{min-height:39px;width:44px;gap:1px}.game-top-info{top:66px}.game-location{padding:6px 9px;gap:3px}.game-location strong{font-size:12px}.game-location small{display:none}.game-system-strip{top:116px;font-size:9px;max-width:330px}.game-panel-position{top:62px;bottom:8px}.game-npc-dialogue{bottom:120px;left:12px;transform:none;width:min(430px,calc(100% - 270px))}.game-npc-dialogue .npc-conversation{max-height:calc(100dvh - 190px);padding:10px;gap:8px}.game-npc-dialogue .npc-conversation-portrait{display:none}.game-npc-dialogue .npc-dialogue-line{font-size:11px;min-height:0;margin:8px 0}.game-npc-dialogue .npc-conversation-heading h2{font-size:15px}.game-npc-dialogue .npc-conversation-heading>div>span{display:none}.game-top-info:has(.game-boss-health)+.game-system-strip{top:116px}.game-boss-health{margin:0;width:300px}.game-top-info{flex-direction:row}.game-wallet{position:static}}
+.village-game.has-keyboard .game-location,.village-game.has-keyboard .game-system-strip{display:none}
+@media(prefers-reduced-motion:reduce){.village-game .game-world{transition:none}.game-hp-track>i{transition:none}}
+/* Reserve the movement deck outside the camera so an avatar at the world edge
+   can never disappear beneath its own controls. The village still fills the app. */
+.village-game{background-color:#dce6ce;background-image:radial-gradient(#f3f5e34d 1px,transparent 1px),linear-gradient(135deg,#d6e3c6,#e5ead7);background-size:14px 14px,100% 100%}.game-world-viewport{inset:82px 0 156px}
+@media(max-width:700px){.game-world-viewport{inset:65px 0 calc(185px + env(safe-area-inset-bottom,0px))}}
+@media(max-height:500px) and (orientation:landscape){.game-world-viewport{inset:58px 0 115px}}
+.village-game.has-keyboard .game-world-viewport{bottom:0}
+
+body:has(.village-game){overflow:hidden}
+@media(max-height:500px) and (orientation:landscape){.game-npc-dialogue .npc-conversation{grid-template-columns:minmax(0,1fr)}.game-top-info:has(.game-boss-health){right:260px}.game-boss-health{width:240px}}
+.game-panel-position p.game-raid-reward{font-size:10px;color:#8b7854;padding:3px 0 12px}.game-adventure-log{margin-bottom:12px;font-size:11px;color:#7b896a}.game-adventure-log summary{min-height:44px;display:flex;align-items:center;cursor:pointer;border-bottom:1px dashed #c4cfb0}.game-adventure-log summary:before{content:"＋";margin-right:7px}.game-adventure-log[open] summary:before{content:"−"}.game-adventure-log p{padding:7px 0;font-size:10px;line-height:1.7;border-bottom:1px solid #dce1cd}
+
+.game-world-viewport{overflow:clip}
+
+.village-walk-target{position:absolute;z-index:10;display:grid;place-items:center;width:30px;height:22px;transform:translate(-50%,-50%);border:2px solid #f3d895;border-radius:50%;background:#5c7c5bbf;color:#fff4c7;font:700 23px/1 sans-serif;box-shadow:0 0 0 3px #4d68463d;pointer-events:none;animation:walk-target-pulse .9s ease-in-out infinite}@keyframes walk-target-pulse{50%{opacity:.55;transform:translate(-50%,-50%) scale(.85)}}@media(prefers-reduced-motion:reduce){.village-walk-target{animation:none}}
+
+/* Chat stays left, actions stay right. Neither dock changes size on expansion. */
+.village-game {
+  --game-skill-width: 390px;
+  --game-dock-gap: 12px;
+  --game-chat-width: min(360px, calc(100vw - var(--game-skill-width) - var(--game-edge) * 2 - var(--game-dock-gap)));
+}
+.game-control-deck {
+  position: absolute;
+  z-index: 55;
+  right: var(--game-edge);
+  bottom: var(--game-bottom);
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
+  width: var(--game-skill-width);
+  pointer-events: none;
+}
+.game-control-deck > .game-skills { pointer-events: auto; }
+.game-skills { display: flex; flex-direction: column; align-items: center; width: 100%; min-width: 0; gap: 10px; }
+.game-context-line { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; max-width: 386px; min-height: 33px; padding: 6px 10px; border: 1px solid #bbca9e; border-radius: 7px; background: #f9f6e5ed; color: #60774b; font-size: 11px; line-height: 1.4; }
+.game-context-line > svg { width: 16px; height: 16px; flex-shrink: 0; }
+.game-context-line > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-context-line kbd { padding: 3px 4px; border-radius: 3px; background: #e7ecd7; font-size: 9px; }
+.game-loadout { max-width: 100%; padding: 3px 8px; overflow: hidden; border-radius: 5px; background: #f7f4e2c9; color: #647b52; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.game-chat-position {
+  position: absolute;
+  z-index: 56;
+  left: var(--game-edge);
+  bottom: var(--game-bottom);
+  width: var(--game-chat-width);
+  max-width: calc(100% - var(--game-edge) * 2);
+}
+.game-chat-position .game-hud-chat { width: 100%; }
+.village-game .village-chat-log {
+  flex: 1;
+  height: 224px;
+  min-height: 0;
+  padding: 5px 3px 4px;
+  overflow: auto;
+  background: transparent;
+  border: 0;
+}
+.village-game .village-present { display: flex; flex-wrap: wrap; flex-shrink: 0; gap: 4px; margin: 0 0 4px; padding: 0 2px; background: transparent; }
+.village-game .village-present > span { flex: 0 0 auto; padding: 3px 6px; border-color: #c5cfb399; border-radius: 5px; background: #f9f8e9e8; color: #657555; font-size: 9px; }
+.village-game .village-present > span.is-present { border-color: #98b47c; background: #e4eed6f2; color: #45623d; }
+.village-game .chat-message { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; margin: 9px 0; }
+.village-game .chat-message > strong { display: inline-flex; align-items: baseline; gap: 7px; max-width: 100%; padding: 3px 6px; border-radius: 5px; background: #fff9e9ed; color: #45613e; font-size: 10px; line-height: 1.4; }
+.village-game .chat-message time { color: #728067; font-size: 8px; }
+.village-game .chat-message > p { max-width: min(292px, 95%); margin: 0; padding: 8px 10px; border: 1px solid #c6cfb3; border-radius: 2px 10px 10px; background: #fff9eaf5; color: #405938; font-size: 12px; line-height: 1.6; box-shadow: 0 2px 4px #31492a0e; }
+.village-game .chat-message.is-mine { align-items: flex-end; }
+.village-game .chat-message.is-mine > strong { background: #edf3e0ed; }
+.village-game .chat-message.is-mine > p { border-color: #b4c59a; border-radius: 10px 2px 10px 10px; background: #e6eedaf5; }
+.village-game .chat-welcome { display: inline-block; margin: 0 0 4px; padding: 7px 10px; border: 1px dashed #bfcbae; border-radius: 8px; background: #f8f7e9e8; color: #657657; font-size: 10px; line-height: 1.6; }
+.village-game .village-chat-form { margin: 0; padding: 0; border: 0; background: transparent; }
+.village-game .village-chat-form > div { display: flex; align-items: stretch; gap: 5px; }
+.village-game .village-chat-form input { flex: 1; width: 0; min-width: 0; min-height: 44px; padding: 8px 9px; border: 1px solid #bac9a4; border-radius: 7px; background: #fffdf3; color: #3d5938; font-size: 16px; line-height: 1.3; }
+.village-game .village-chat-form input::placeholder { color: #829174; font-size: 12px; }
+.village-game .village-chat-form button { display: grid; place-items: center; flex-shrink: 0; width: 44px; min-width: 44px; min-height: 44px; padding: 0; border: 1px solid #647f53; border-radius: 7px; background: #718d5f; color: #fffbea; font-size: 20px; }
+.village-game .village-chat-form button:disabled { opacity: .5; cursor: default; }
+.village-game .village-chat-form > span { display: flex; justify-content: space-between; gap: 5px; margin-top: 4px; color: #758465; font-size: 9px; line-height: 1.3; white-space: nowrap; }
+.village-game .village-chat-form > span > span { color: #71815f; }
+.game-emote-popover { position: absolute; z-index: 58; right: var(--game-edge); bottom: calc(var(--game-bottom) + 148px); display: flex; align-items: center; gap: 8px; max-width: calc(100% - var(--game-edge) * 2); padding: 10px; border: 1px solid #aabd90; border-radius: 12px; background: #fff9eaf5; box-shadow: 0 7px 25px #526c3d30; }
+.game-emote-popover > button { min-width: 70px; }
+.game-emote-popover label { display: flex; flex-direction: column; gap: 4px; font-size: 10px; }
+.game-emote-popover select { min-height: 44px; border: 1px solid #bac9a1; border-radius: 6px; background: #f1f3e4; color: #51683e; font-size: 16px; }
+@media (max-width: 700px) {
+  .village-game { --game-skill-width: 166px; --game-dock-gap: 8px; }
+  .game-skills { gap: 7px; }
+  .game-context-line { min-height: 27px; padding: 5px 6px; gap: 4px; font-size: 9px; }
+  .game-context-line > svg { width: 13px; height: 13px; }
+  .game-context-line kbd { display: none; }
+  .game-loadout { width: 100%; padding: 3px 5px; font-size: 7px; text-align: center; }
+  .village-game .village-chat-log { height: 210px; padding-right: 2px; }
+  .village-game .village-chat-form input { padding: 7px; }
+  .village-game .village-chat-form input::placeholder { font-size: 11px; }
+  .village-game .village-chat-form > span { font-size: 8px; }
+  .game-emote-popover { bottom: calc(var(--game-bottom) + 173px); flex-wrap: wrap; }
+}
+@media (max-width: 359px) {
+  .village-game { --game-skill-width: 146px; }
+  .game-context-line { font-size: 8px; }
+  .game-loadout { font-size: 6px; }
+  .village-game .village-chat-form > div { gap: 4px; }
+  .village-game .village-chat-form input { padding: 7px 5px; }
+  .village-game .village-chat-form input::placeholder { font-size: 10px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .village-game { --game-skill-width: 294px; --game-dock-gap: 12px; }
+  .game-world-viewport { bottom: 128px; }
+  .game-skills { gap: 5px; }
+  .game-context-line { min-height: 25px; padding: 4px 8px; font-size: 9px; }
+  .game-loadout { display: none; }
+  .village-game .village-chat-log { height: 150px; }
+  .village-game .village-present { display: none; }
+  .game-emote-popover { bottom: 110px; }
+  .game-npc-dialogue { bottom: 145px; }
+}
+@media (max-width: 590px) and (max-height: 500px) and (orientation: landscape) {
+  .village-game { --game-skill-width: 146px; --game-dock-gap: 8px; }
+  .game-context-line { font-size: 8px; }
+}
+.village-game.has-keyboard .game-control-deck,
+.village-game.has-keyboard .game-emote-popover { display: none; }
+.village-game.has-keyboard .game-chat-position { top: auto; left: var(--game-edge); right: auto; bottom: 8px; width: min(460px, calc(100% - var(--game-edge) * 2)); }
+.village-game.has-keyboard .game-hud-chat { --game-chat-history-lift: 0px; }
+.village-game.has-keyboard .game-hud-chat-content { width: 100%; max-height: max(0px, calc(var(--game-visible-height, 100dvh) - 210px)); }
+.village-game.has-keyboard .village-chat-log { min-height: 0; }
+.village-game.has-keyboard .village-present { display: none; }
+.village-game.has-keyboard .game-world-viewport { bottom: 0; }
+.village-game .game-hud-chat-content[hidden] { display: none; }

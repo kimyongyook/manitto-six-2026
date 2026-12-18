@@ -1,0 +1,32 @@
+/* A dated skin, never a saved replacement for the village or its inventory. */
+.is-pepero-day .pepero-village-decor { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; user-select: none; z-index: 1; }
+.is-pepero-day .winter-ground #village-snow-pattern > rect { fill: #ead9c6; }
+.is-pepero-day .winter-ground #village-snow-pattern > path:first-of-type { fill: #fff0d9; }
+.is-pepero-day .winter-ground #village-snow-pattern > path:last-of-type { fill: #d3bca3; }
+.is-pepero-day .winter-ground #village-path-pattern > rect { fill: #f3e4c8; }
+.is-pepero-day .winter-ground #village-path-pattern > path:first-of-type { fill: #dfc6a4; }
+.is-pepero-day .winter-ground #village-path-pattern > path:last-of-type { fill: #fff5db; }
+.is-pepero-day .pepero-weapon { display: block; width: 100%; height: 100%; overflow: visible; image-rendering: pixelated; }
+.is-pepero-day .pepero-npc-accessory, .is-pepero-day .pepero-avatar-accessory { pointer-events: none; }
+.is-pepero-day .pepero-twinkles { animation: pepero-glimmer 4s ease-in-out infinite; }
+.is-pepero-day .pepero-event-banner { display: flex; align-items: center; gap: 9px; max-width: 330px; padding: 9px 12px; border: 1px solid #c89981; border-radius: 9px; background: #fff2dff5; color: #704d3d; box-shadow: 0 3px 0 #9b69551a; font-size: 11px; line-height: 1.5; }
+.is-pepero-day .pepero-event-banner strong { display: block; color: #945567; font-size: 12px; }
+.is-pepero-day .pepero-event-banner small { display: block; color: #967760; font-size: 9px; }
+.is-pepero-day .pepero-event-icon { display: grid; flex-shrink: 0; place-items: center; width: 33px; height: 38px; padding: 2px; border: 1px solid #dbbaa2; border-radius: 7px; background: #f5e4cd; }
+.is-pepero-day .pepero-shop-notice { margin: 12px 0; padding: 12px 14px; border: 1px solid #d3ac9b; border-radius: 10px; background: #fbede0; color: #825b4a; font-size: 12px; line-height: 1.7; }
+.is-pepero-day .pepero-shop-notice strong { color: #ac667d; }
+.is-pepero-day .pepero-shop-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.is-pepero-day .pepero-shop-item { display: grid; justify-items: center; gap: 4px; padding: 10px 7px; border: 1px solid #d8b69c; border-radius: 9px; background: #fff5e7; color: #7b5845; font-size: 10px; text-align: center; }
+.is-pepero-day .pepero-shop-item > svg { width: 58px; height: 58px; }
+.is-pepero-day .pepero-shop-item small { color: #aa7c69; font-size: 9px; }
+.is-pepero-day .pepero-shop-item.is-equipped { border-color: #ba8799; background: #f9e3e5; box-shadow: inset 0 0 0 1px #e6b9c5; }
+.is-pepero-day .pepero-event-label { color: #a2637a; font-weight: 700; }
+@keyframes pepero-glimmer { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+@media (max-width: 700px) {
+  .is-pepero-day .pepero-event-banner { max-width: 240px; padding: 6px 8px; gap: 6px; font-size: 10px; }
+  .is-pepero-day .pepero-event-banner strong { font-size: 11px; }
+  .is-pepero-day .pepero-event-icon { width: 26px; height: 30px; }
+  .is-pepero-day .pepero-shop-grid { gap: 6px; }
+  .is-pepero-day .pepero-shop-item { padding: 8px 5px; }
+}
+@media (prefers-reduced-motion: reduce) { .is-pepero-day .pepero-twinkles { animation: none; } }

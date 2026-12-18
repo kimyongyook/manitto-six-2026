@@ -1,0 +1,6 @@
+.env*
+.private/
+node_modules/
+.next/
+tests/
+*.log

@@ -1,0 +1,1 @@
+{"width": 640, "height": 512, "studio": [400, 70], "station": [490, 165], "puppet": [280, 390], "rabbit": [490, 320], "arrival": "M490 165 V70 H400", "puppetPath": "M400 70 H280 V390", "rabbitPath": "M400 70 V230 H490 V320"}

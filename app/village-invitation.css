@@ -1,0 +1,11 @@
+.village-invitation { display: grid; grid-template-columns: 210px minmax(0, 1fr) auto; align-items: center; gap: 32px; margin: 48px 0 64px; padding: 32px 36px; border: 1px solid #d9ddcf; background: #eeeee3; border-radius: 3px; }
+.village-invite-art { display: block; width: 100%; image-rendering: pixelated; }
+.village-invitation-copy .eyebrow { font-size: 8px; }
+.village-invitation-copy h2 { font-size: 25px; font-weight: 500; line-height: 1.5; margin: 8px 0 9px; word-break: keep-all; }
+.village-invitation-copy p { font-size: 12px; line-height: 1.9; margin: 0; color: #788070; word-break: keep-all; }
+.village-invitation-note { display: block; font-size: 10px; color: #7a7d6d; line-height: 1.7; margin-top: 11px; }
+.village-invitation-link { display: inline-flex; gap: 20px; align-items: center; justify-content: center; padding: 15px 18px; color: #f8f6ed; background: #355244; font-size: 12px; border-radius: 2px; text-decoration: none; white-space: nowrap; min-height: 46px; }
+.village-invitation-link:hover { background: #294437; }
+.village-invitation-link:focus-visible { outline: 3px solid #b6815e; outline-offset: 4px; }
+@media (max-width: 900px) { .village-invitation { grid-template-columns: 160px minmax(0, 1fr); gap: 24px; } .village-invitation-link { grid-column: 2; justify-self: start; } .village-invite-art { grid-row: span 2; } }
+@media (max-width: 600px) { .village-invitation { grid-template-columns: 1fr; padding: 28px 24px; gap: 23px; margin: 34px 0 42px; text-align: center; } .village-invite-art { grid-row: auto; max-width: 230px; margin: auto; } .village-invitation-link { grid-column: 1; justify-self: stretch; } .village-invitation-copy h2 { font-size: 25px; } .village-invitation-copy p { font-size: 12px; } }

@@ -1,0 +1,117 @@
+.village-npc {
+  --npc-accent: #bb8e72;
+  --npc-paper: #fff7ed;
+  position: absolute;
+  width: 5.7%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  transform: translate(-50%, -100%);
+  transition: left .22s linear, top .22s linear;
+  overflow: visible;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.npc-theme-chiikawa { --npc-accent: #c79895; --npc-paper: #fff5ef; }
+.npc-theme-usagi { --npc-accent: #b6954e; --npc-paper: #fff8de; }
+.npc-theme-momonga { --npc-accent: #8396aa; --npc-paper: #f0f5fa; }
+.npc-theme-hachiware { --npc-accent: #76a6c3; --npc-paper: #f0f8fc; }
+.npc-theme-postmaster { --npc-accent: #7f9477; --npc-paper: #f3f6e9; }
+.npc-theme-cocoa { --npc-accent: #b58c6d; --npc-paper: #fbf0e1; }
+.npc-theme-puppy { --npc-accent: #777b80; --npc-paper: #f4f2ec; }
+.village-npc > svg { display: block; width: 100%; height: auto; filter: drop-shadow(0 2px 0 #4f654e15); animation: npc-breathe 4.8s ease-in-out infinite; }
+.village-npc.npc-theme-chiikawa > svg { animation-delay: -.8s; }
+.village-npc.npc-theme-usagi > svg { animation: npc-usagi-hop 6.5s ease-in-out -2.3s infinite; }
+.village-npc.npc-theme-momonga > svg { animation-delay: -2.7s; }
+.village-npc.npc-theme-hachiware > svg { animation-delay: -1.8s; }
+.npc-sprite-momonga .npc-momonga-tail { transform-origin: 30px 53px; animation: npc-tail-sway 5.5s ease-in-out infinite; }
+.village-npc.npc-theme-postmaster > svg { animation-delay: -2.1s; }
+.village-npc.npc-theme-cocoa > svg { animation-delay: -3.6s; }
+.village-npc.npc-theme-puppy > svg { animation-delay: -1.4s; }
+.village-npc[data-direction="left"] { --npc-facing: -1; }
+.village-npc.is-walking > svg, .village-npc.npc-theme-usagi.is-walking > svg { animation: npc-stroll .56s ease-in-out infinite; transform-origin: 50% 85%; }
+.village-npc.npc-theme-usagi.is-walking > svg { animation-name: npc-happy-stroll; animation-duration: .48s; }
+.village-npc.npc-theme-puppy.is-walking > svg { animation-duration: .4s; }
+.village-npc:disabled { opacity: 1; cursor: default; }
+.village-npc:focus-visible { outline: 2px solid var(--npc-accent); outline-offset: 4px; border-radius: 6px; }
+.npc-name {
+  position: absolute;
+  bottom: -13px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px;
+  border: 1px solid #c4bb9f;
+  border-radius: 3px;
+  color: #7e7154;
+  background: #fff8e9f5;
+  font: 600 8px/1.2 var(--sans);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.npc-name small { padding: 2px 3px; border-radius: 2px; background: #dcd6bc; color: #827757; font-size: 5px; font-weight: 600; letter-spacing: .3px; }
+.village-npc.is-near .npc-name, .village-npc.is-talking .npc-name { border-color: var(--npc-accent); background: var(--npc-paper); }
+.village-npc.is-near::before { content: ""; position: absolute; z-index: -1; width: 95%; height: 20%; left: 2.5%; bottom: -1%; border: 1px dashed var(--npc-accent); border-radius: 50%; background: #fff7e647; }
+.npc-greeting { position: absolute; bottom: calc(100% + 5px); left: 50%; transform: translate(-50%, 3px); width: max-content; max-width: 145px; padding: 6px 9px; border: 1px solid #c5c5a9; border-radius: 8px 8px 8px 1px; background: #fffaf0f5; color: #7c7d59; font: 10px/1.65 var(--sans); opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; word-break: keep-all; overflow-wrap: break-word; }
+.village-npc.is-near:not(.is-talking) .npc-greeting, .village-npc:focus-visible .npc-greeting { opacity: 1; transform: translate(-50%, 0); }
+@media (hover: hover) { .village-npc:hover:not(:disabled):not(.is-talking) .npc-greeting { opacity: 1; transform: translate(-50%, 0); } }
+.village-npc.is-talking .npc-greeting { display: none; }
+
+.npc-conversation {
+  position: relative;
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 23px;
+  margin: 15px 0 2px;
+  padding: 22px 24px 19px;
+  border: 1px solid #d7cfb7;
+  border-radius: 5px;
+  background: linear-gradient(100deg, var(--npc-paper), #fffdf4 68%);
+  box-shadow: 0 3px 0 #e4dfcc66, 0 8px 20px #645a3705;
+}
+.npc-conversation::before { content: ""; position: absolute; top: -6px; left: 40px; width: 10px; height: 10px; background: var(--npc-paper); border-left: 1px solid #d7cfb7; border-top: 1px solid #d7cfb7; transform: rotate(45deg); }
+.npc-conversation:focus { outline: none; }
+.npc-conversation:focus-visible { outline: 2px solid var(--npc-accent); outline-offset: 4px; }
+.npc-conversation-portrait { position: relative; align-self: start; display: grid; place-items: center; width: 92px; aspect-ratio: 1; margin-top: 8px; }
+.npc-conversation-portrait > span { position: absolute; inset: 2px; border: 1px solid #d5cfb658; border-radius: 50%; background: #e8dfc74f; }
+.npc-conversation-portrait > svg { position: relative; width: 69px; height: 87px; filter: drop-shadow(0 2px 0 #9c8c6414); }
+.npc-conversation-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.npc-conversation-heading > div > span { color: var(--npc-accent); font-size: 8px; font-weight: 500; letter-spacing: .5px; }
+.npc-conversation h2 { display: flex; align-items: center; gap: 9px; margin: 3px 0 0; font: 700 22px/1.6 var(--serif); color: #657c54; letter-spacing: -.5px; }
+.npc-conversation h2 > small { padding: 2px 5px; border: 1px solid #d8d2bb; border-radius: 2px; color: #a69c7c; font: 7px/1.4 var(--sans); letter-spacing: 0; }
+.npc-close { flex-shrink: 0; display: grid; place-items: center; width: 30px; height: 30px; margin: -7px -9px 0 0; border-radius: 50%; background: #ebe5d140; color: #b3a78a; font: 23px/1 var(--sans); }
+.npc-close:hover { background: #e9dfca; color: #8e8266; }
+.npc-dialogue-line { min-height: 42px; margin-top: 9px; color: #7d8369; font: 12px/1.9 var(--sans); word-break: keep-all; overflow-wrap: break-word; white-space: pre-wrap; }
+.npc-conversation-actions { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed #ddd5bd; }
+.npc-conversation-actions > span { color: #aaa184; font-size: 9px; letter-spacing: 1px; }
+.npc-conversation-actions i { font-style: normal; color: #d0c8ad; margin: 0 3px; }
+.npc-conversation-actions > button { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 33px; padding: 6px 10px; border: 1px solid #d0d9c1; border-radius: 3px; background: #e9eedf; color: #778b62; font: 10px/1.5 var(--sans); }
+.npc-conversation-actions > button:hover { background: #e0e8d3; }
+.npc-conversation-actions > button > span { font-size: 15px; }
+@media (max-width: 580px) {
+  .village-npc { width: 6.8%; }
+  .npc-name { bottom: -11px; gap: 2px; padding: 2px 3px; font-size: 6px; }
+  .npc-name small { padding: 1px 2px; font-size: 4px; }
+  .npc-greeting { max-width: 105px; font-size: 8px; padding: 4px 6px; bottom: calc(100% + 3px); }
+  .npc-conversation { grid-template-columns: 56px minmax(0, 1fr); gap: 12px; padding: 17px 16px 15px; margin-top: 13px; }
+  .npc-conversation::before { left: 26px; }
+  .npc-conversation-portrait { width: 56px; margin-top: 12px; }
+  .npc-conversation-portrait > svg { width: 46px; height: 59px; }
+  .npc-conversation-heading { gap: 7px; }
+  .npc-conversation-heading > div > span { font-size: 7px; }
+  .npc-conversation h2 { font-size: 20px; gap: 6px; flex-wrap: wrap; line-height: 1.5; margin-top: 4px; }
+  .npc-conversation h2 > small { font-size: 6px; padding: 2px 4px; }
+  .npc-close { width: 29px; height: 29px; margin-right: -6px; }
+  .npc-dialogue-line { font-size: 11px; min-height: 0; margin-top: 9px; }
+  .npc-conversation-actions { margin-top: 13px; gap: 9px; }
+  .npc-conversation-actions > button { min-height: 38px; padding: 7px 9px; font-size: 10px; gap: 10px; }
+  .npc-conversation-actions > span { font-size: 8px; letter-spacing: .5px; }
+}
+@keyframes npc-breathe { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+@keyframes npc-usagi-hop { 0%, 58%, 70%, 82%, 100% { transform: translateY(0); } 63%, 76% { transform: translateY(-3px); } }
+@keyframes npc-tail-sway { 0%, 45%, 100% { transform: rotate(0); } 55%, 75% { transform: rotate(-3deg); } 65%, 85% { transform: rotate(2deg); } }
+@keyframes npc-stroll { 0%, 100% { transform: translateY(0) rotate(-1.5deg) scaleX(var(--npc-facing, 1)); } 50% { transform: translateY(-1.5px) rotate(1.5deg) scaleX(var(--npc-facing, 1)); } }
+@keyframes npc-happy-stroll { 0%, 100% { transform: translateY(0) rotate(-2deg) scaleX(var(--npc-facing, 1)); } 50% { transform: translateY(-3px) rotate(2deg) scaleX(var(--npc-facing, 1)); } }
+@media (prefers-reduced-motion: reduce) { .npc-greeting, .village-npc { transition: none; } .village-npc > svg, .village-npc.npc-theme-usagi > svg, .village-npc.is-walking > svg, .village-npc.npc-theme-usagi.is-walking > svg, .npc-sprite-momonga .npc-momonga-tail { animation: none; } }

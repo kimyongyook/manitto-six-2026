@@ -1,0 +1,95 @@
+/* Quiet exploration HUD. Gameplay has one contextual action, and secondary
+   controls only occupy space while the player asks to see them. */
+.village-game { --game-skill-width: 248px; --game-chat-width: min(360px, calc(100vw - 300px)); }
+.village-game .game-world-viewport.is-panning .game-world { transition: none; }
+.village-game .game-world-viewport { cursor: grab; }
+.village-game .game-world-viewport.is-panning { cursor: grabbing; }
+.village-game .game-hud-skillbar { grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+.village-game .game-hud-skillbar > .game-hud-skill { width: 100%; }
+.village-game .game-location { display: none; }
+.village-game .game-top-info { top: calc(140px + env(safe-area-inset-top, 0px)); right: 180px; }
+.village-game .game-boss-health { width: min(330px, 100%); }
+.village-game .game-control-deck { bottom: var(--game-bottom); }
+.village-game .game-loadout { display: none; }
+.village-game .game-hud-chat { --game-chat-history-lift: 0px; }
+.village-game .game-hud-chat-composer[hidden] { display: none; }
+.village-game .game-hud-chat-content { width: 100%; padding: 8px; border: 1px solid #bac9a4; border-radius: 12px; background: #faf7e8; box-shadow: 0 5px 20px #30442c21; }
+.village-game .game-hud-chat-content[hidden] { display: none; }
+.village-game .game-emote-popover { bottom: calc(var(--game-bottom) + 120px); padding: 44px 12px 12px; flex-wrap: wrap; width: 300px; }
+.village-game .game-emote-popover > .game-hud-skill { flex: 1 0 45%; min-height: 60px; }
+.game-actions-close { position: absolute; top: 0; right: 2px; display: grid; place-items: center; width: 44px; height: 44px; margin: 0; border: 0; border-radius: 8px; color: #61774b; background: transparent; }
+.game-actions-close + button { clear: both; }
+.game-notification-toggle { position: absolute; z-index: 42; top: calc(92px + env(safe-area-inset-top,0px)); left: var(--game-edge); display: flex; align-items: center; gap: 6px; min-height: 44px; max-width: 180px; padding: 8px 12px; border: 1px solid #bac6a5; border-radius: 20px; color: #637553; background: #faf8eb; font: 600 11px var(--sans),sans-serif; box-shadow: 0 2px 5px #38503013; }
+.game-notification-toggle svg { width: 18px; height: 18px; }
+.game-notification-toggle i { width: 6px; height: 6px; border-radius: 50%; background: #bf8657; }
+.game-updates-list > p { padding: 10px 0; border-bottom: 1px solid #e0e5d1; font-size: 12px; }
+.game-updates-list > .game-latest-update { color: #445c38; font-weight: 600; }
+.game-updates-list > .game-gesture-hint { color: #859273; font-size: 11px; }
+.village-minimap { position: absolute; top: calc(92px + env(safe-area-inset-top,0px)); right: var(--game-edge); z-index: 43; width: 152px; border: 1px solid #acbd96; border-radius: 12px; background: #f9f7e9; box-shadow: 0 3px 10px #38503014; }
+.village-minimap button { font-family: var(--sans),sans-serif; color: #526943; cursor: pointer; }
+.village-minimap-toggle,.village-camera-center { display: flex; justify-content: center; align-items: center; gap: 6px; width: 100%; min-height: 44px; padding: 5px 7px; background: transparent; border: 0; font-size: 10px; font-weight: 600; }
+.village-minimap-toggle { justify-content: space-between; }
+.village-minimap-toggle svg,.village-camera-center svg { width: 16px; height: 16px; }
+.village-minimap-toggle span { margin-right: auto; }
+.village-minimap-body { padding: 0 6px; }
+.village-minimap-body > svg { display: block; width: 100%; height: auto; border-radius: 6px; touch-action: none; cursor: crosshair; }
+.village-camera-center { border-top: 1px solid #d4dec4; }
+.village-camera-center:not(.is-following) { background: #e4edcf; border-radius: 0 0 11px 11px; color: #3e623a; }
+.village-minimap button:focus-visible,.village-minimap summary:focus-visible,.game-notification-toggle:focus-visible { outline: 3px solid #b4804e; outline-offset: 2px; }
+.village-game .npc-greeting { opacity: 0; visibility: hidden; }
+.village-game .village-npc.is-near .npc-greeting,.village-game .village-npc.is-talking .npc-greeting,.village-game .village-npc.is-selected-boss.is-raid-monster .npc-greeting { opacity: 1; visibility: visible; }
+@media (max-width: 700px) {
+  .village-game { --game-edge: 10px; --game-bottom: calc(8px + env(safe-area-inset-bottom,0px)); --game-skill-width: calc(100% - 20px); --game-chat-width: calc(100% - 20px); }
+  .village-game .game-topbar { min-height: 59px; }
+  .village-game .game-topbar .merge-hud-button,.village-game .game-toolbar-adventure { display: none; }
+  .village-game .game-toolbar-wrap { gap: 8px; }
+  .village-game .game-wallet { position: static; padding: 0; border: 0; background: transparent; font-size: 11px; }
+  .village-game .game-world-viewport { inset: calc(62px + env(safe-area-inset-top,0px)) 0 calc(128px + env(safe-area-inset-bottom,0px)); }
+  .village-game .game-control-deck { left: 10px; right: 10px; width: auto; }
+  .village-game .game-context-line { display: none; }
+  .village-game .game-hud-skillbar { padding: 5px; gap: 7px; }
+  .village-game .game-hud-skillbar > .game-hud-skill { min-height: 54px; flex-direction: row; gap: 7px; padding: 8px; }
+  .village-game .game-hud-skill-label { width: auto; font-size: 11px; }
+  .village-game .game-chat-position { left: 10px; right: 10px; bottom: calc(var(--game-bottom) + 72px); width: auto; }
+  .village-game .game-hud-chat-preview { font-size: 11px; }
+  .village-game .game-hud-chat-content { max-height: min(240px, max(70px, calc(var(--game-visible-height,100dvh) - 290px))); }
+  .village-game .game-notification-toggle { top: calc(70px + env(safe-area-inset-top,0px)); padding: 6px 10px; }
+  .village-game .game-top-info { top: calc(119px + env(safe-area-inset-top,0px)); right: 136px; }
+  .village-game .game-boss-health { padding: 7px 8px; margin: 0; }
+  .village-game .game-boss-health > span:first-child { flex-direction: column; align-items: start; gap: 3px; font-size: 10px; }
+  .village-game .game-leash-status { max-width: 100%; font-size: 9px; padding: 6px; }
+  .village-game .village-minimap { top: calc(70px + env(safe-area-inset-top,0px)); width: 116px; }
+  .village-game .game-emote-popover { bottom: calc(var(--game-bottom) + 74px); width: min(300px,calc(100% - 20px)); }
+  .village-game .game-npc-dialogue { bottom: calc(var(--game-bottom) + 130px); }
+  .village-game .game-npc-dialogue .npc-conversation { max-height: calc(var(--game-visible-height,100dvh) - 220px); }
+  .village-game .game-panel-position { top: calc(66px + env(safe-area-inset-top,0px)); }
+}
+@media (max-width: 359px) {
+  .village-game .game-brand strong { font-size: 12px; }
+  .village-game .game-brand small { font-size: 7px; }
+  .village-game .game-toolbar-wrap { gap: 4px; }
+  .village-game .game-wallet { font-size: 9px; }
+  .village-game .game-hud-skillbar > .game-hud-skill { gap: 5px; padding: 6px; }
+  .village-game .game-hud-skill-label { font-size: 10px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .village-game { --game-skill-width: 230px; --game-chat-width: min(340px,calc(100vw - 280px)); }
+  .village-game .game-world-viewport { inset: 58px 0 80px; }
+  .village-game .game-context-line { display: none; }
+  .village-game .game-control-deck { left: auto; right: 10px; width: 230px; }
+  .village-game .game-chat-position { right: auto; bottom: var(--game-bottom); width: var(--game-chat-width); }
+  .village-game .game-hud-skillbar { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .village-game .game-hud-skillbar > .game-hud-skill { min-height: 54px; }
+  .village-game .village-minimap { top: 64px; width: 110px; }
+  .village-game .game-notification-toggle { top: 64px; }
+  .village-game .game-top-info { top: 111px; right: 135px; }
+  .village-game .game-npc-dialogue { bottom: 90px; }
+  .village-game .game-emote-popover { bottom: 80px; }
+  .village-game .game-hud-chat-content { max-height: max(60px,calc(var(--game-visible-height,100dvh) - 200px)); }
+}
+.village-game.has-keyboard .game-notification-toggle,.village-game.has-keyboard .village-minimap,.village-game.has-keyboard .game-top-info { display: none; }
+.village-game.has-keyboard .game-chat-position { bottom: 8px; }
+.village-game.has-keyboard .game-hud-chat-content { max-height: max(0px,calc(var(--game-visible-height,100dvh) - 208px)); }
+
+.village-minimap svg:focus-visible { outline: 3px solid #b4804e; outline-offset: 2px; }
+@media (max-width:700px) { .village-game .player-bubble { max-width: 128px; font-size: 10px; line-height: 1.45; padding: 6px 8px; } }

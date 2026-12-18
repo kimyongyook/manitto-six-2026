@@ -1,0 +1,16 @@
+node_modules/
+.next/
+.env*
+!.env.example
+.vercel/
+.private/
+*.tsbuildinfo
+*.log
+.DS_Store
+*.pem
+*.key
+*.p12
+*.dump
+*.bak
+*.sqlite*
+coverage/

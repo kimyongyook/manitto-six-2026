@@ -1,0 +1,148 @@
+.puppy-care-activity-icon{display:block;flex:none;width:32px;height:32px;overflow:visible}
+.puppy-care-scene{position:relative;display:block;isolation:isolate;width:100%;min-width:0;overflow:hidden;border:1px solid #d6ccb8!important;border-radius:22px!important;padding:0!important;background:#f4ecdb!important;color:#69765e;box-shadow:inset 0 0 0 4px #fff9e85c,0 7px 22px #9e89630c;cursor:pointer;touch-action:none;user-select:none;-webkit-tap-highlight-color:transparent;transition:border-color .2s,box-shadow .2s;outline-offset:4px}
+.puppy-care-scene:hover:not(:disabled){border-color:#a6b195!important;box-shadow:inset 0 0 0 4px #fff9e880,0 7px 22px #9e89631a}
+.puppy-care-scene:focus-visible{outline:3px solid #879e71}
+.puppy-care-scene:disabled{cursor:default;opacity:1!important;filter:none!important}
+.puppy-care-dialog .puppy-care-scene{touch-action:none}
+.puppy-care-dialog .puppy-care-scene:disabled{touch-action:pan-y}
+.puppy-care-scene-art{display:block;width:100%;height:auto;aspect-ratio:2/1;max-height:280px;overflow:visible}
+.puppy-care-scene-hint{position:relative;display:flex;align-items:center;justify-content:center;gap:6px;min-height:28px;margin:0;padding:4px 10px 7px;background:#f6f0df;color:#7d806a;font-family:inherit;font-size:10px;font-weight:500;letter-spacing:.02em;line-height:1.4}
+.puppy-care-scene-hint-dot{width:4px;height:4px;border-radius:50%;background:#a7b18d}
+.puppy-care-scene-progress{position:absolute;bottom:0;left:0;right:0;height:3px;display:block;background:#d8dfc740;overflow:hidden}
+.puppy-care-scene-progress>span{height:100%;display:block;width:var(--puppy-care-progress,0%);background:#98ad7f;transition:width .6s ease}
+.puppy-dog-body{transform-origin:267px 216px;animation:puppy-breathe 3.5s ease-in-out infinite}
+.puppy-dog-head{transform-origin:243px 157px;animation:puppy-curious 7s ease-in-out infinite}
+.puppy-dog-tail{transform-origin:310px 173px;animation:puppy-tail-wag 1.4s ease-in-out infinite}
+.puppy-dog-ear-near{transform-origin:201px 100px;animation:puppy-ear-soft 3.5s ease-in-out infinite}
+.puppy-dog-ear-far{transform-origin:266px 100px;animation:puppy-ear-soft 3.5s -.5s ease-in-out infinite reverse}
+.puppy-dog-eyes-open{transform-origin:244px 119px;animation:puppy-blink 5.2s infinite}
+.puppy-dog-eyes-happy,.puppy-dog-tongue{opacity:0}
+.puppy-affection-hearts,.puppy-celebration-sparkles{opacity:0;pointer-events:none}
+.puppy-dog-front-leg{transform-origin:236px 178px}
+.puppy-dog-front-leg-other{transform-origin:254px 178px}
+.puppy-dog-back-leg{transform-origin:299px 178px}
+.puppy-dog-back-leg-other{transform-origin:280px 178px}
+.puppy-scene-tools{pointer-events:none}
+.puppy-care-scene[data-motion=pet] .puppy-affection-hearts,.puppy-care-scene[data-motion=nuzzle] .puppy-affection-hearts,.puppy-care-scene.is-celebrating .puppy-affection-hearts{opacity:1}
+.puppy-heart-one{animation:puppy-heart-float 2.4s ease-in-out infinite}
+.puppy-heart-two{animation:puppy-heart-float 2.4s -.8s ease-in-out infinite}
+.puppy-heart-three{animation:puppy-heart-float 2.4s -1.6s ease-in-out infinite}
+.puppy-care-scene.is-working .puppy-dog-tail,.puppy-care-scene.is-celebrating .puppy-dog-tail{animation-duration:.48s}
+.puppy-care-scene[data-motion=pet] .puppy-dog-head{animation:puppy-enjoy-pet 2.2s ease-in-out infinite}
+.puppy-care-scene[data-motion=nuzzle] .puppy-dog-head{animation:puppy-nuzzle 2s ease-in-out infinite}
+.puppy-care-scene[data-motion=pet] .puppy-dog-eyes-open,.puppy-care-scene[data-motion=nuzzle] .puppy-dog-eyes-open,.puppy-care-scene[data-motion=sleep] .puppy-dog-eyes-open,.puppy-care-scene.is-celebrating .puppy-dog-eyes-open{opacity:0;animation:none}
+.puppy-care-scene[data-motion=pet] .puppy-dog-eyes-happy,.puppy-care-scene[data-motion=nuzzle] .puppy-dog-eyes-happy,.puppy-care-scene[data-motion=sleep] .puppy-dog-eyes-happy,.puppy-care-scene.is-celebrating .puppy-dog-eyes-happy{opacity:1}
+.puppy-care-scene[data-motion=nuzzle] .puppy-dog-tongue,.puppy-care-scene[data-motion=walk] .puppy-dog-tongue,.puppy-care-scene[data-motion=fetch] .puppy-dog-tongue,.puppy-care-scene.is-celebrating .puppy-dog-tongue{opacity:1}
+.puppy-care-scene[data-motion=eat] .puppy-dog-head,.puppy-care-scene[data-motion=drink] .puppy-dog-head{animation:puppy-eating 1.8s ease-in-out infinite}
+.puppy-care-scene[data-motion=drink] .puppy-dog-tongue{opacity:1;animation:puppy-lap .55s ease-in-out infinite}
+.puppy-care-scene[data-motion=sniff] .puppy-dog-head{animation:puppy-sniffing 2s ease-in-out infinite}
+.puppy-scent{animation:puppy-scent-rise 2.5s ease-in-out infinite}
+.puppy-water-ripple{transform-origin:355px 197px;animation:puppy-ripple 1.4s ease-in-out infinite}
+.puppy-care-scene[data-motion=walk].is-working .puppy-dog-body,.puppy-care-scene[data-motion=travel].is-working .puppy-dog-body{animation:puppy-walk-bounce .6s ease-in-out infinite}
+.puppy-care-scene[data-motion=walk].is-working .puppy-dog-front-leg,.puppy-care-scene[data-motion=travel].is-working .puppy-dog-front-leg,.puppy-care-scene[data-motion=walk].is-working .puppy-dog-back-leg-other,.puppy-care-scene[data-motion=travel].is-working .puppy-dog-back-leg-other{animation:puppy-leg-step .6s ease-in-out infinite}
+.puppy-care-scene[data-motion=walk].is-working .puppy-dog-front-leg-other,.puppy-care-scene[data-motion=travel].is-working .puppy-dog-front-leg-other,.puppy-care-scene[data-motion=walk].is-working .puppy-dog-back-leg,.puppy-care-scene[data-motion=travel].is-working .puppy-dog-back-leg{animation:puppy-leg-step .6s -.3s ease-in-out infinite}
+.puppy-care-scene.is-working .puppy-scene-travel-marks{animation:puppy-travel-ground 1.8s linear infinite}
+.puppy-walk-lead{animation:puppy-lead-soft 2s ease-in-out infinite;transform-origin:261px 161px}
+.puppy-fetch-ball{transform-origin:375px 200px;animation:puppy-ball-ready 2.6s ease-in-out infinite}
+.puppy-care-scene.is-working .puppy-fetch-ball{animation:puppy-fetch-arc 1.6s ease-in-out infinite}
+.puppy-care-scene[data-motion=fetch].is-working .puppy-dog-body{animation:puppy-fetch-hop 1.6s ease-in-out infinite}
+.puppy-tug-rope{transform-origin:277px 144px;animation:puppy-tug-rope 1.1s ease-in-out infinite}
+.puppy-care-scene[data-motion=tug].is-working .puppy-dog-head{animation:puppy-tug-head 1.1s ease-in-out infinite}
+.puppy-brush-tool{transform-origin:292px 119px;animation:puppy-brush 2.1s ease-in-out infinite}
+.puppy-floating-bubble{animation:puppy-bubble-rise 3.2s ease-in-out infinite}
+.puppy-bubble-late{animation-delay:-1.5s}
+.puppy-care-scene[data-motion=wash] .puppy-dog-body{animation:puppy-bath-bob 3s ease-in-out infinite}
+.puppy-care-scene[data-motion=wash][data-activity=bowls] .puppy-dog-body{animation:puppy-breathe 3.5s ease-in-out infinite}
+.puppy-towel{transform-origin:285px 170px;animation:puppy-towel-dry 1.8s ease-in-out infinite}
+.puppy-care-scene[data-motion=dry].is-working .puppy-dog-head{animation:puppy-shake 1.5s ease-in-out infinite}
+.puppy-paw-cloth{transform-origin:228px 216px;animation:puppy-wipe 1.8s ease-in-out infinite}
+.puppy-care-scene[data-motion=paw] .puppy-dog-front-leg{animation:puppy-paw-lift 2s ease-in-out infinite}
+.puppy-toothbrush{transform-origin:270px 147px;animation:puppy-toothbrush 1.3s ease-in-out infinite}
+.puppy-care-scene[data-motion=sleep] .puppy-dog-body{animation:puppy-sleep-breathe 4s ease-in-out infinite}
+.puppy-care-scene[data-motion=sleep] .puppy-dog-head{animation:none;transform:translateY(10px) rotate(-8deg)}
+.puppy-care-scene[data-motion=sleep] .puppy-dog-tail{animation-duration:5s}
+.puppy-sleep-z{animation:puppy-z-rise 3.5s ease-in-out infinite}
+.puppy-care-scene[data-motion=clean] .puppy-clean-basket{animation:puppy-tool-present 3s ease-in-out infinite}
+.puppy-care-scene[data-motion=check] .puppy-check-tool{animation:puppy-tool-present 3s ease-in-out infinite}
+.puppy-care-scene[data-motion=train] .puppy-train-star{transform-origin:347px 137px;animation:puppy-star 2s ease-in-out infinite}
+.puppy-care-scene[data-motion=train].is-working .puppy-dog-front-leg{animation:puppy-paw-lift 1.5s ease-in-out infinite}
+.puppy-care-scene.is-celebrating .puppy-dog-body{animation:puppy-celebrate-bounce 1.3s ease-in-out infinite}
+.puppy-care-scene.is-celebrating .puppy-celebration-sparkles{animation:puppy-sparkle 1.8s ease-in-out infinite}
+.puppy-care-scene.is-celebrating .puppy-dog-head{animation:puppy-enjoy-pet 1.8s ease-in-out infinite}
+.puppy-care-scene.is-celebrating .puppy-care-scene-hint{color:#6e815d;background:#edf1dc}
+.puppy-care-scene[data-motion=give-paw] .puppy-dog-front-leg{animation:puppy-offer-paw 2.2s ease-in-out infinite}
+.puppy-care-scene[data-motion=give-foot] .puppy-dog-front-leg-other{animation:puppy-offer-foot 2.2s ease-in-out infinite}
+.puppy-care-scene[data-motion=high-five] .puppy-dog-front-leg{animation:puppy-high-five 1.8s ease-in-out infinite}
+.puppy-trick-paw-glow{animation:puppy-sparkle 1.8s ease-in-out infinite}
+.puppy-care-scene[data-motion=roll] .puppy-dog-body{transform-origin:267px 150px;animation:puppy-roll-over 3.5s ease-in-out infinite}
+.puppy-care-scene[data-motion=spin] .puppy-dog-body{transform-origin:267px 192px;animation:puppy-spin-round 2.6s ease-in-out infinite}
+.puppy-trick-turn{animation:puppy-sparkle 2.5s ease-in-out infinite}
+.puppy-care-scene[data-motion=bow] .puppy-dog-body{transform-origin:300px 210px;animation:puppy-bow-body 2.6s ease-in-out infinite}
+.puppy-care-scene[data-motion=bow] .puppy-dog-head{animation:puppy-bow-head 2.6s ease-in-out infinite}
+.puppy-care-scene[data-motion=bow] .puppy-dog-front-leg,.puppy-care-scene[data-motion=bow] .puppy-dog-front-leg-other{animation:puppy-bow-legs 2.6s ease-in-out infinite}
+.puppy-bow-flower{animation:puppy-sparkle 2.6s ease-in-out infinite}
+.puppy-care-scene[data-motion=wait] .puppy-dog-head,.puppy-care-scene[data-motion=wait] .puppy-dog-tail{animation:none}
+.puppy-care-scene[data-motion=wait] .puppy-dog-body{animation-duration:5s}
+.puppy-care-scene[data-motion=play-dead] .puppy-dog-body{transform-origin:270px 155px;animation:puppy-pretend-dead 3s ease-in-out infinite}
+.puppy-care-scene[data-motion=play-dead] .puppy-dog-head{animation:none;transform:rotate(-5deg)}
+.puppy-care-scene[data-motion=play-dead] .puppy-dog-eyes-open{opacity:0;animation:none}
+.puppy-care-scene[data-motion=play-dead] .puppy-dog-eyes-happy{opacity:1}
+.puppy-care-scene[data-motion=play-dead] .puppy-dog-tail{animation-duration:.9s}
+.puppy-pretend-spark{animation:puppy-sparkle 3s ease-in-out infinite}
+.puppy-care-scene[data-motion=ear-sniff] .puppy-dog-head{animation:puppy-ear-curious 2.8s ease-in-out infinite}
+.puppy-care-scene[data-motion=ear-sniff] .puppy-dog-ear-near{animation:puppy-ear-flop 2.8s ease-in-out infinite}
+.puppy-ear-wisps{animation:puppy-scent-rise 2.8s ease-in-out infinite}
+.puppy-care-scene[data-motion=paw-shy] .puppy-dog-front-leg{animation:puppy-paw-withdraw 2.5s ease-in-out infinite}
+.puppy-care-scene[data-motion=paw-shy] .puppy-dog-head{animation:puppy-shy-look 2.5s ease-in-out infinite}
+.puppy-shy-marks{animation:puppy-sparkle 2.5s ease-in-out infinite}
+@keyframes puppy-offer-paw{0%,100%{transform:rotate(0)}35%,70%{transform:rotate(37deg) translate(-2px,-7px)}}
+@keyframes puppy-offer-foot{0%,100%{transform:rotate(0)}35%,70%{transform:rotate(-45deg) translate(2px,-5px)}}
+@keyframes puppy-high-five{0%,100%{transform:rotate(0)}35%,65%{transform:rotate(72deg) translate(-4px,-7px)}}
+@keyframes puppy-roll-over{0%,12%{transform:translateY(0) rotate(0) scale(1)}35%{transform:translateY(-6px) rotate(-80deg) scale(.8)}65%{transform:translateY(-6px) rotate(-270deg) scale(.8)}85%,100%{transform:translateY(0) rotate(-360deg) scale(1)}}
+@keyframes puppy-spin-round{0%,12%,100%{transform:scaleX(1) translateY(0)}32%{transform:scaleX(.15) translateY(-4px)}50%{transform:scaleX(-1) translateY(-3px)}68%{transform:scaleX(-.15) translateY(-4px)}86%{transform:scaleX(1) translateY(0)}}
+@keyframes puppy-bow-body{0%,100%{transform:rotate(0)}35%,70%{transform:rotate(-10deg) translateY(5px)}}
+@keyframes puppy-bow-head{0%,100%{transform:translateY(0)}35%,70%{transform:translateY(9px) rotate(8deg)}}
+@keyframes puppy-bow-legs{0%,100%{transform:rotate(0)}35%,70%{transform:rotate(23deg) scaleY(.85)}}
+@keyframes puppy-pretend-dead{0%,100%{transform:translate(5px,0) rotate(73deg) scale(.88)}50%{transform:translate(5px,1px) rotate(74deg) scale(.89)}}
+@keyframes puppy-ear-curious{0%,100%{transform:rotate(-3deg)}40%,65%{transform:rotate(-12deg) translateX(-3px)}}
+@keyframes puppy-ear-flop{0%,100%{transform:rotate(-1deg)}40%,65%{transform:rotate(10deg)}}
+@keyframes puppy-paw-withdraw{0%,100%{transform:rotate(0)}20%,65%{transform:rotate(-28deg) translate(7px,-13px)}}
+@keyframes puppy-shy-look{0%,100%{transform:rotate(0)}20%,65%{transform:rotate(9deg) translateX(7px)}}
+@keyframes puppy-breathe{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.018)}}
+@keyframes puppy-curious{0%,38%,70%,100%{transform:rotate(0)}45%,60%{transform:rotate(-4deg)}}
+@keyframes puppy-tail-wag{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(9deg)}}
+@keyframes puppy-ear-soft{0%,100%{transform:rotate(-1deg)}50%{transform:rotate(2.5deg)}}
+@keyframes puppy-blink{0%,42%,46%,77%,81%,100%{transform:scaleY(1)}44%,79%{transform:scaleY(.08)}}
+@keyframes puppy-heart-float{0%{transform:translateY(6px) scale(.9);opacity:0}28%,70%{opacity:.85}100%{transform:translateY(-15px) scale(1.05);opacity:0}}
+@keyframes puppy-enjoy-pet{0%,100%{transform:rotate(-5deg) translateY(1px)}50%{transform:rotate(4deg) translateY(-3px)}}
+@keyframes puppy-nuzzle{0%,100%{transform:translateX(-4px) rotate(-7deg)}50%{transform:translateX(5px) rotate(5deg)}}
+@keyframes puppy-eating{0%,100%{transform:translate(12px,39px) rotate(15deg)}50%{transform:translate(15px,44px) rotate(18deg)}}
+@keyframes puppy-lap{0%,100%{transform:translateY(-2px)}50%{transform:translateY(3px)}}
+@keyframes puppy-sniffing{0%,100%{transform:translate(8px,18px) rotate(11deg)}35%,65%{transform:translate(12px,22px) rotate(13deg)}}
+@keyframes puppy-scent-rise{0%{transform:translateY(4px);opacity:0}40%,70%{opacity:.6}100%{transform:translateY(-10px);opacity:0}}
+@keyframes puppy-ripple{0%,100%{transform:scaleX(.85);opacity:.5}50%{transform:scaleX(1.05);opacity:1}}
+@keyframes puppy-walk-bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@keyframes puppy-leg-step{0%,100%{transform:rotate(-9deg)}50%{transform:rotate(8deg)}}
+@keyframes puppy-travel-ground{from{transform:translateX(35px)}to{transform:translateX(-35px)}}
+@keyframes puppy-lead-soft{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg)}}
+@keyframes puppy-ball-ready{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes puppy-fetch-arc{0%,100%{transform:translate(0,0) rotate(0)}45%{transform:translate(-45px,-73px) rotate(-80deg)}70%{transform:translate(-78px,-18px) rotate(-140deg)}}
+@keyframes puppy-fetch-hop{0%,25%,70%,100%{transform:translateY(0)}45%{transform:translate(5px,-10px) rotate(-2deg)}}
+@keyframes puppy-tug-rope{0%,100%{transform:rotate(-3deg) scaleX(1)}50%{transform:rotate(3deg) scaleX(1.06)}}
+@keyframes puppy-tug-head{0%,100%{transform:rotate(-3deg) translateX(-2px)}50%{transform:rotate(4deg) translateX(2px)}}
+@keyframes puppy-brush{0%,100%{translate:0 -3px;rotate:-5deg}50%{translate:9px 18px;rotate:7deg}}
+@keyframes puppy-bubble-rise{0%{transform:translateY(12px);opacity:0}25%,65%{opacity:.85}100%{transform:translateY(-25px);opacity:0}}
+@keyframes puppy-bath-bob{0%,100%{transform:translateY(4px)}50%{transform:translateY(8px)}}
+@keyframes puppy-towel-dry{0%,100%{transform:translate(-3px,-1px) rotate(-3deg)}50%{transform:translate(4px,4px) rotate(3deg)}}
+@keyframes puppy-shake{0%,35%,70%,100%{transform:rotate(0)}42%,57%{transform:rotate(-5deg)}49%,64%{transform:rotate(5deg)}}
+@keyframes puppy-wipe{0%,100%{transform:translateX(-4px) rotate(-4deg)}50%{transform:translateX(5px) rotate(3deg)}}
+@keyframes puppy-paw-lift{0%,100%{transform:rotate(0)}40%,65%{transform:rotate(17deg) translate(-2px,-5px)}}
+@keyframes puppy-toothbrush{0%,100%{transform:translate(-3px,-1px) rotate(-2deg)}50%{transform:translate(3px,1px) rotate(2deg)}}
+@keyframes puppy-sleep-breathe{0%,100%{transform:translateY(7px) scaleY(.95)}50%{transform:translateY(6px) scaleY(.975)}}
+@keyframes puppy-z-rise{0%{transform:translateY(6px);opacity:0}35%,70%{opacity:.7}100%{transform:translateY(-9px);opacity:0}}
+@keyframes puppy-tool-present{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@keyframes puppy-star{0%,100%{transform:scale(.93) rotate(-4deg);opacity:.65}50%{transform:scale(1.06) rotate(4deg);opacity:1}}
+@keyframes puppy-celebrate-bounce{0%,45%,100%{transform:translateY(0)}22%{transform:translateY(-7px)}65%{transform:translateY(-4px)}}
+@keyframes puppy-sparkle{0%,100%{opacity:.25}50%{opacity:.95}}
+@media(max-width:380px){.puppy-care-scene{border-radius:16px!important}.puppy-care-scene-hint{font-size:9px;min-height:27px}.puppy-care-scene-art{aspect-ratio:1.9/1}}
+@media(prefers-reduced-motion:reduce){.puppy-care-scene *{animation:none!important;transition:none!important}.puppy-affection-hearts,.puppy-celebration-sparkles{opacity:0}.puppy-care-scene.is-celebrating .puppy-affection-hearts,.puppy-care-scene.is-celebrating .puppy-celebration-sparkles{opacity:.7}.puppy-care-scene[data-motion=pet] .puppy-affection-hearts,.puppy-care-scene[data-motion=nuzzle] .puppy-affection-hearts{opacity:.65}.puppy-floating-bubble,.puppy-sleep-z,.puppy-scent{opacity:.7}.puppy-care-scene[data-motion=eat] .puppy-dog-head,.puppy-care-scene[data-motion=drink] .puppy-dog-head{transform:translate(15px,44px) rotate(18deg)}.puppy-care-scene[data-motion=give-paw] .puppy-dog-front-leg{transform:rotate(37deg) translate(-2px,-7px)}.puppy-care-scene[data-motion=give-foot] .puppy-dog-front-leg-other{transform:rotate(-45deg) translate(2px,-5px)}.puppy-care-scene[data-motion=high-five] .puppy-dog-front-leg{transform:rotate(72deg) translate(-4px,-7px)}.puppy-care-scene[data-motion=play-dead] .puppy-dog-body{transform:translate(5px,0) rotate(73deg) scale(.88)}.puppy-care-scene[data-motion=roll] .puppy-dog-body{transform:translateY(-6px) rotate(-80deg) scale(.8)}.puppy-care-scene[data-motion=bow] .puppy-dog-body{transform:rotate(-10deg) translateY(5px)}.puppy-care-scene[data-motion=paw-shy] .puppy-dog-front-leg{transform:rotate(-28deg) translate(7px,-13px)}.puppy-care-scene[data-motion=paw-shy] .puppy-dog-head{transform:rotate(9deg) translateX(7px)}}

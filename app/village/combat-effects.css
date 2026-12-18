@@ -1,0 +1,76 @@
+.combat-effects { --combat-size: 1; --combat-travel-x: -92px; --combat-travel-y: 34px; position: absolute; inset: 0; z-index: 6; overflow: visible; pointer-events: none; user-select: none; }
+.combat-hit { position: absolute; left: var(--combat-x); top: var(--combat-y); width: 0; height: 0; }
+.combat-hit-ring { position: absolute; left: -18px; top: -18px; width: 36px; height: 36px; border: 2px solid #e5c482; border-radius: 50%; opacity: 0; animation: combat-ring .65s .16s ease-out both; }
+.combat-hit-weapon { position: absolute; width: 68px; height: 68px; left: -47px; top: -47px; opacity: 0; transform-origin: 70% 85%; animation: combat-swing .62s ease-out both; }
+.combat-hit-weapon > svg { display: block; width: 100%; height: 100%; filter: drop-shadow(1px 2px 0 #6b65431c); }
+.combat-hit-mace .combat-hit-weapon { width: 74px; height: 74px; animation-name: combat-bash; }
+.combat-hit-sword .combat-hit-weapon { animation-name: combat-slash; }
+.combat-strike { position: absolute; left: -42px; top: -42px; width: 84px; height: 84px; opacity: 0; animation: combat-impact .6s .13s ease-out both; }
+.combat-strike > svg { display: block; width: 100%; height: 100%; }
+.combat-hit-sword .combat-strike { width: 108px; height: 108px; left: -54px; top: -54px; animation-name: combat-sword-arc; }
+.combat-damage { position: absolute; left: calc(-24px + var(--combat-number-shift)); top: -43px; min-width: 48px; display: flex; flex-direction: column; align-items: center; gap: 2px; color: #8d6745; opacity: 0; animation: combat-damage 1.8s .14s ease-out both; white-space: nowrap; }
+.combat-damage strong { font: 800 23px/1 var(--sans); letter-spacing: -1px; text-shadow: 0 2px #fff8df, 2px 0 #fff8df, -2px 0 #fff8df, 0 -2px #fff8df; }
+.combat-damage small { padding: 1px 5px; border: 1px solid #e5d9b9; border-radius: 3px; background: #fffae8e8; color: #948469; font: 600 8px/1.4 var(--sans); }
+.is-ranged .combat-hit-weapon { left: -34px; top: -34px; transform-origin: 50% 50%; animation: combat-ranged-weapon .66s ease-out both; }
+.combat-projectile { position: absolute; left: -25px; top: -10px; width: 50px; height: 20px; opacity: 0; animation: combat-projectile .44s .1s ease-in both; }
+.combat-projectile > svg { display: block; width: 100%; height: 100%; }
+.combat-hit-popgun .combat-projectile { animation-duration: .55s; }
+.combat-muzzle { position: absolute; top: -13px; left: -13px; width: 26px; color: #f0d699; font: 30px/1 var(--serif); opacity: 0; animation: combat-muzzle .3s .08s ease-out both; }
+.combat-muzzle.is-bow { display: none; }
+.combat-projectile-impact { position: absolute; left: -22px; top: -22px; color: #f4deb0; font: 54px/1 var(--serif); opacity: 0; animation: combat-impact .5s .38s ease-out both; text-shadow: 1px 1px #c0a478; }
+.is-ranged .combat-hit-ring { animation-delay: .39s; }
+.is-ranged .combat-damage { animation-delay: .38s; }
+
+.combat-victory { position: absolute; inset: 0; }
+.combat-victory-ring { position: absolute; left: calc(50% - 60px); top: calc(58% - 60px); width: 120px; height: 120px; border: 3px double #d1bd7d; border-radius: 50%; animation: combat-victory-ring 1.35s ease-out both; }
+.combat-victory-piece { position: absolute; left: 50%; top: 58%; color: #b7a26b; font: 22px/1 var(--serif); opacity: 0; animation: combat-confetti 2.8s var(--piece-delay) cubic-bezier(.2,.7,.2,1) both; }
+.combat-victory-piece.piece-1 { color: #8ca480; font-size: 17px; }
+.combat-victory-piece.piece-2 { color: #c68e78; font-size: 19px; }
+.combat-victory-title { position: absolute; top: 38%; left: 50%; display: flex; flex-direction: column; align-items: center; width: max-content; max-width: 90%; padding: 13px 23px 11px; border: 1px solid #c4b37d; border-radius: 3px; background: #fff9e9f2; box-shadow: 0 4px 0 #ae9f6d1f; color: #6c8059; text-align: center; animation: combat-victory-title 3.5s ease-out both; }
+.combat-victory-title small { color: #9b916e; font: 600 9px/1.5 var(--sans); letter-spacing: 1px; }
+.combat-victory-title strong { margin-top: 3px; font: 800 28px/1.45 var(--serif); letter-spacing: -.8px; white-space: nowrap; }
+.combat-victory-title > span { margin-top: 5px; color: #ab9b70; font: 500 5px/1.5 var(--sans); letter-spacing: 1.3px; }
+.adventure-monster-is-hit, .adventure-raid-scene > .adventure-monster-is-hit { animation: combat-monster-hit .34s ease-out both; }
+.adventure-monster-is-defeating, .adventure-raid-scene > .adventure-monster-is-defeating { animation: combat-monster-defeat 3.5s ease-out both; transform-origin: 50% 88%; }
+
+.combat-effects-map { --combat-travel-x: -44px; --combat-travel-y: 17px; }
+.combat-effects-map .combat-hit-weapon { width: 37px; height: 37px; left: -25px; top: -25px; }
+.combat-effects-map .is-ranged .combat-hit-weapon { left: -18px; top: -18px; }
+.combat-effects-map .combat-strike { width: 45px; height: 45px; left: -22px; top: -22px; }
+.combat-effects-map .combat-hit-sword .combat-strike { width: 57px; height: 57px; left: -28px; top: -28px; }
+.combat-effects-map .combat-hit-ring { width: 24px; height: 24px; left: -12px; top: -12px; border-width: 1px; }
+.combat-effects-map .combat-projectile { width: 30px; height: 12px; left: -15px; top: -6px; }
+.combat-effects-map .combat-projectile-impact { font-size: 30px; left: -12px; top: -12px; }
+.combat-effects-map .combat-muzzle { font-size: 18px; left: -8px; top: -8px; }
+.combat-effects-map .combat-damage { top: -25px; }
+.combat-effects-map .combat-damage strong { font-size: 17px; }
+.combat-effects-map .combat-damage small { font-size: 6px; }
+.combat-effects-map .combat-victory-title { padding: 7px 13px; top: 13%; }
+.combat-effects-map .combat-victory-title small { font-size: 6px; }
+.combat-effects-map .combat-victory-title strong { font-size: 19px; }
+.combat-effects-map .combat-victory-title > span { font-size: 4px; letter-spacing: .6px; }
+.combat-effects-map .combat-victory-ring { width: 70px; height: 70px; left: calc(50% - 35px); top: calc(58% - 35px); }
+.combat-effects-map .combat-victory-piece { font-size: 13px; }
+
+@keyframes combat-ring { 0% { opacity: .85; transform: scale(.35); } 100% { opacity: 0; transform: scale(1.9); } }
+@keyframes combat-swing { 0% { opacity: 0; transform: rotate(-64deg) translateY(-12px); } 15% { opacity: 1; } 47% { opacity: 1; transform: rotate(26deg) translateY(5px); } 75% { opacity: 1; transform: rotate(18deg); } 100% { opacity: 0; transform: rotate(18deg); } }
+@keyframes combat-bash { 0% { opacity: 0; transform: rotate(-35deg) translateY(-24px); } 20% { opacity: 1; } 50% { opacity: 1; transform: rotate(20deg) translateY(8px); } 70% { opacity: 1; transform: rotate(10deg) translateY(2px); } 100% { opacity: 0; transform: rotate(10deg); } }
+@keyframes combat-slash { 0% { opacity: 0; transform: rotate(-85deg) translateX(-14px); } 15% { opacity: 1; } 58% { opacity: 1; transform: rotate(55deg) translateX(10px); } 100% { opacity: 0; transform: rotate(70deg) translateX(12px); } }
+@keyframes combat-impact { 0% { opacity: 0; transform: scale(.2); } 25% { opacity: .95; transform: scale(.9); } 100% { opacity: 0; transform: scale(1.25); } }
+@keyframes combat-sword-arc { 0% { opacity: 0; transform: rotate(-30deg) scale(.6); } 24% { opacity: .95; } 100% { opacity: 0; transform: rotate(30deg) scale(1.1); } }
+@keyframes combat-damage { 0% { opacity: 0; transform: translateY(7px) scale(.85); } 13% { opacity: 1; transform: translateY(0) scale(1.08); } 28% { opacity: 1; transform: translateY(-4px) scale(1); } 78% { opacity: 1; } 100% { opacity: 0; transform: translateY(-29px) scale(1); } }
+@keyframes combat-ranged-weapon { 0% { opacity: 0; transform: translate(calc(var(--combat-travel-x) * var(--combat-side)), var(--combat-travel-y)) scaleX(var(--combat-side)); } 15%, 65% { opacity: 1; transform: translate(calc(var(--combat-travel-x) * var(--combat-side)), var(--combat-travel-y)) scaleX(var(--combat-side)); } 100% { opacity: 0; transform: translate(calc(var(--combat-travel-x) * var(--combat-side) - 3px * var(--combat-side)), calc(var(--combat-travel-y) + 2px)) scaleX(var(--combat-side)); } }
+@keyframes combat-projectile { 0% { opacity: 0; transform: translate(calc(var(--combat-travel-x) * var(--combat-side)), var(--combat-travel-y)) scaleX(var(--combat-side)) rotate(-18deg); } 12% { opacity: 1; } 87% { opacity: 1; } 100% { opacity: 0; transform: translate(0, 0) scaleX(var(--combat-side)) rotate(-18deg); } }
+@keyframes combat-muzzle { 0% { opacity: 0; transform: translate(calc((var(--combat-travel-x) + 22px) * var(--combat-side)), calc(var(--combat-travel-y) - 5px)) scale(.4); } 35% { opacity: .9; } 100% { opacity: 0; transform: translate(calc((var(--combat-travel-x) + 22px) * var(--combat-side)), calc(var(--combat-travel-y) - 5px)) scale(1.1); } }
+@keyframes combat-victory-ring { 0% { opacity: .8; transform: scale(.4); } 100% { opacity: 0; transform: scale(2); } }
+@keyframes combat-confetti { 0% { opacity: 0; transform: translate(0, 0) rotate(0); } 13% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--piece-x), var(--piece-y)) rotate(var(--piece-rotation)); } }
+@keyframes combat-victory-title { 0% { opacity: 0; transform: translate(-50%, 12px) scale(.94); } 12%, 85% { opacity: 1; transform: translate(-50%, 0) scale(1); } 100% { opacity: 0; transform: translate(-50%, -5px) scale(1); } }
+@keyframes combat-monster-hit { 0%, 100% { translate: 0 0; rotate: 0deg; } 35% { translate: 0 2px; rotate: -3deg; } 70% { translate: 0 -1px; rotate: 2deg; } }
+@keyframes combat-monster-defeat { 0% { translate: 0 0; rotate: 0deg; scale: 1; } 20% { translate: 0 5px; rotate: -6deg; scale: .95; } 43% { translate: 0 -3px; rotate: 3deg; scale: .98; } 65%, 100% { translate: 0 0; rotate: 0deg; scale: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .combat-effects *, .adventure-monster-is-hit, .adventure-monster-is-defeating, .adventure-raid-scene > .adventure-monster-is-hit, .adventure-raid-scene > .adventure-monster-is-defeating { animation: none; }
+  .combat-hit-weapon, .combat-strike, .combat-projectile, .combat-muzzle, .combat-projectile-impact, .combat-hit-ring, .combat-victory-ring, .combat-victory-piece { display: none; }
+  .combat-damage { opacity: 1; transform: none; }
+  .combat-victory-title { opacity: 1; transform: translateX(-50%); }
+}

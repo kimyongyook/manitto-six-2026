@@ -1,0 +1,10 @@
+.village-jam-building{position:absolute;left:52%;top:62.5%;width:9%;padding:0;border:0;background:none;transform:translate(-50%,-100%);z-index:28;cursor:pointer;overflow:visible;color:#3d554b;touch-action:manipulation}
+.village-jam-building>svg{display:block;width:100%;height:auto;image-rendering:pixelated;filter:drop-shadow(0 3px 0 #667e5540)}
+.village-jam-building>span{display:block;position:absolute;left:50%;top:95%;transform:translateX(-50%);white-space:nowrap;background:#fff9e8;border:1px solid #b6b993;border-radius:4px;padding:2px 5px;font-size:clamp(7px,.9vw,12px);box-shadow:0 2px 0 #67805a24;line-height:1.4}
+.village-jam-building small{display:block;font-size:.75em;color:#73816c}
+.village-jam-building:is(:hover,:focus-visible,.is-near)>svg{filter:drop-shadow(0 0 5px #d6c879)}
+.village-jam-building:focus-visible{outline:2px solid #748c62;outline-offset:5px;border-radius:4px}
+.village-jam-building:disabled{cursor:default}
+.jam-connection-recovery{padding:12px 18px;background:#f8edcf;border:1px solid #cfb880;border-radius:12px;margin:12px 0;display:flex;gap:14px;align-items:center;justify-content:space-between}
+.jam-connection-recovery button{padding:10px 14px;white-space:nowrap;border:1px solid #aaa57e;border-radius:8px;background:#fffaf0}
+@media(max-width:600px){.village-jam-building{width:10%}.village-jam-building small{font-size:6px}.jam-connection-recovery{font-size:12px}}
